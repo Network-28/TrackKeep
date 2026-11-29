@@ -13,10 +13,12 @@ import {
 import { getSpotifySession, withSessionCookie } from "@/lib/server-session";
 import {
   getCurrentUser,
+  getLikedSongsPlaylist,
   getPlaylistTracks,
   getUserPlaylists,
   type PlaylistSummary,
-  type SpotifyTokenSet
+  type SpotifyTokenSet,
+  type SpotifyUserProfile
 } from "@/lib/spotify";
 
 export const runtime = "nodejs";
@@ -33,10 +35,14 @@ export async function GET(request: Request) {
   }
 
   try {
-    const [playlists, user] = await Promise.all([
+    const [userPlaylists, user] = await Promise.all([
       getUserPlaylists(session.token),
       getCurrentUser(session.token)
     ]);
+    const likedSongs = await getLikedSongsPlaylistOrNull(session.token, user);
+    const playlists = likedSongs
+      ? [likedSongs, ...userPlaylists]
+      : userPlaylists;
     await refreshChangedPlaylistSnapshots(
       session.token,
       playlists.filter(
@@ -73,6 +79,24 @@ export async function GET(request: Request) {
       session,
       request
     );
+  }
+}
+
+// Liked Songs are listed first; without them (Spotify refused /me/tracks) the playlists
+// still load.
+async function getLikedSongsPlaylistOrNull(
+  token: SpotifyTokenSet,
+  user: SpotifyUserProfile
+) {
+  try {
+    return await getLikedSongsPlaylist(token, user);
+  } catch (error) {
+    await appendDiagnosticLog("spotify.playlists.liked_songs_failed", {
+      error: diagnosticError(error),
+      route: "/api/spotify/playlists"
+    });
+
+    return null;
   }
 }
 

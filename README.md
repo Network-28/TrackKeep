@@ -424,6 +424,7 @@ names remain supported as legacy fallbacks.
 - Settings page for changing the TrackKeep app username and password
 - Settings page with the canonical TrackKeep organize scheme
 - Playlist listing with private and collaborative playlist scopes
+- Liked Songs listed as a playlist (read from the Spotify library with the `user-library-read` scope)
 - Playlist rail badges for fully backed-up playlists and changed playlists with unbacked-up track counts
 - API-key-protected Homepage custom API widget statistics
 - SQLite-backed playlist metadata backup snapshots saved under the TrackKeep config directory

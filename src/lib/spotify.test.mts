@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  getLikedSongsPlaylist,
+  getPlaylist,
   getPlaylistTracks,
   getTracks,
   getUserPlaylists,
@@ -621,6 +623,110 @@ test("falls back to legacy playlist total fields when Spotify rejects items", as
     assert.ok(requestedFields[1].includes("tracks(total)"));
     assert.equal(playlists[0].snapshotId, "snapshot-12");
     assert.equal(playlists[0].tracksTotal, 12);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("lists Liked Songs as a playlist of the connected user", async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedPaths: string[] = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+
+    requestedPaths.push(`${url.pathname}${url.search}`);
+
+    if (url.pathname.endsWith("/me/tracks")) {
+      return jsonResponse({
+        items: [{ added_at: "2026-11-28T10:00:00Z", track: { id: "newest" } }],
+        next: null,
+        total: 321
+      });
+    }
+
+    return jsonResponse({ display_name: "Anna", id: "anna" });
+  }) as typeof fetch;
+
+  try {
+    const token = {
+      access_token: "token",
+      expires_at: Date.now() + 60_000,
+      token_type: "Bearer"
+    };
+    const liked = await getLikedSongsPlaylist(token, {
+      displayName: "Anna",
+      id: "anna"
+    });
+
+    assert.equal(liked.id, "liked");
+    assert.equal(liked.name, "Liked Songs");
+    assert.equal(liked.ownerId, "anna");
+    assert.equal(liked.tracksTotal, 321);
+    assert.equal(liked.snapshotId, "liked:321:2026-11-28T10:00:00Z");
+    assert.equal(liked.externalUrl, "https://open.spotify.com/collection/tracks");
+    // The user given is not asked for again.
+    assert.deepEqual(requestedPaths, ["/v1/me/tracks?limit=1"]);
+
+    const fetched = await getPlaylist(token, "liked");
+
+    assert.equal(fetched.ownerId, "anna");
+    assert.equal(fetched.snapshotId, liked.snapshotId);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("reads the Liked Songs' tracks from the user's library", async () => {
+  const originalFetch = globalThis.fetch;
+  const requestedPaths: string[] = [];
+
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+
+    requestedPaths.push(url.pathname);
+
+    if (url.searchParams.get("offset") === "50") {
+      return jsonResponse({
+        items: [
+          {
+            added_at: "2026-01-01T00:00:00Z",
+            track: spotifyTrack({ id: "4uLU6hMCjMI75M1A2tKUQC", name: "Second page" })
+          }
+        ],
+        next: null,
+        total: 2
+      });
+    }
+
+    return jsonResponse({
+      items: [
+        {
+          added_at: "2026-11-28T10:00:00Z",
+          track: spotifyTrack({ id: "7ouMYWpwJ422jRcDASZB7P", name: "First page" })
+        }
+      ],
+      next: "https://api.spotify.com/v1/me/tracks?offset=50&limit=50",
+      total: 2
+    });
+  }) as typeof fetch;
+
+  try {
+    const tracks = await getPlaylistTracks(
+      {
+        access_token: "token",
+        expires_at: Date.now() + 60_000,
+        token_type: "Bearer"
+      },
+      "liked"
+    );
+
+    assert.deepEqual(requestedPaths, ["/v1/me/tracks", "/v1/me/tracks"]);
+    assert.deepEqual(
+      tracks.map((track) => track.name),
+      ["First page", "Second page"]
+    );
+    assert.equal(tracks[0].addedAt, "2026-11-28T10:00:00Z");
   } finally {
     globalThis.fetch = originalFetch;
   }
