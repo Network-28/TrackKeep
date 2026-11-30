@@ -24,6 +24,7 @@ import {
   Settings,
   ShieldCheck,
   Trash2,
+  UserRound,
   XCircle
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -783,6 +784,9 @@ export default function Home() {
   const [folderPlans, setFolderPlans] = useState<FolderPlan[]>([]);
   const [isFolderPlanSectionExpanded, setIsFolderPlanSectionExpanded] =
     useState(false);
+  const [isOpsPanelExpanded, setIsOpsPanelExpanded] = useState(false);
+  const [isBackupWorkflowExpanded, setIsBackupWorkflowExpanded] =
+    useState(false);
   const [showAllFolderPlans, setShowAllFolderPlans] = useState(false);
   const [libraryIndex, setLibraryIndex] =
     useState<MusicLibraryIndexSummary | null>(null);
@@ -920,6 +924,40 @@ export default function Home() {
       unavailableTracks.length
     ]
   );
+
+  useEffect(() => {
+    // Close the header account menu and sync options popover on an outside
+    // click or Escape, like a regular menu.
+    const menuSelector = "details.account-menu[open], details.sync-options[open]";
+
+    function closeMenus(except?: Element | null) {
+      document.querySelectorAll<HTMLDetailsElement>(menuSelector).forEach((menu) => {
+        if (menu !== except) {
+          menu.open = false;
+        }
+      });
+    }
+
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target instanceof Element ? event.target : null;
+
+      closeMenus(target?.closest("details.account-menu, details.sync-options"));
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        closeMenus();
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
 
   useEffect(() => {
     bulkDownloadJobRef.current = bulkDownloadJob;
@@ -1929,18 +1967,22 @@ export default function Home() {
   }, []);
 
   const scrollToMissingBackupActions = useCallback(() => {
-    const actionsElement = missingBackupActionsRef.current;
+    setIsBackupWorkflowExpanded(true);
 
-    if (!actionsElement) {
-      return;
-    }
+    window.requestAnimationFrame(() => {
+      const actionsElement = missingBackupActionsRef.current;
 
-    actionsElement.scrollIntoView({
-      behavior: "smooth",
-      block: "start"
-    });
-    actionsElement.focus({
-      preventScroll: true
+      if (!actionsElement) {
+        return;
+      }
+
+      actionsElement.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+      actionsElement.focus({
+        preventScroll: true
+      });
     });
   }, []);
 
@@ -2635,6 +2677,13 @@ export default function Home() {
     musicServerScan?.message ??
     musicLibraryStatus?.server.message ??
     "Checking Navidrome scan status";
+  const isBackupWorkflowPinnedOpen =
+    isSearchingProvider ||
+    isDownloadingProvider ||
+    isPreviewingBulkProvider ||
+    isDownloadingBulkProvider;
+  const isBackupWorkflowOpen =
+    isBackupWorkflowExpanded || isBackupWorkflowPinnedOpen;
   const musicServerScanDetailRows = musicServerScan
     ? musicServerScanDetails(musicServerScan)
     : [];
@@ -3557,27 +3606,7 @@ export default function Home() {
         </div>
 
         <div className="topbar-actions">
-          {isConnected && session?.user ? (
-            <div className="user-chip">
-              {session.user.imageUrl ? (
-                <img
-                  alt=""
-                  className="user-avatar"
-                  src={session.user.imageUrl}
-                />
-              ) : (
-                <span className="user-avatar">{userInitial}</span>
-              )}
-              <span>{session.user.displayName}</span>
-            </div>
-          ) : null}
-
-          {isConnected ? (
-            <a className="icon-command" href="/api/auth/logout" title="Disconnect">
-              <LogOut size={18} />
-              Spotify
-            </a>
-          ) : (
+          {isConnected ? null : (
             <a
               className={`command green ${
                 spotifyConnectDisabled ? "disabled" : ""
@@ -3597,38 +3626,72 @@ export default function Home() {
           )}
 
           <a
-            className="icon-command"
+            aria-label="Backups"
+            className="icon-command topbar-icon"
             href="/backups"
             title="Playlist backup history"
           >
             <History size={18} />
-            Backups
           </a>
 
-          <a className="icon-command" href="/settings" title="Settings">
+          <a
+            aria-label="Settings"
+            className="icon-command topbar-icon"
+            href="/settings"
+            title="Settings"
+          >
             <Settings size={18} />
-            Settings
           </a>
 
-          <a className="icon-command" href="/help" title="How TrackKeep works">
+          <a
+            aria-label="Help"
+            className="icon-command topbar-icon"
+            href="/help"
+            title="How TrackKeep works"
+          >
             <CircleHelp size={18} />
-            Help
           </a>
 
-          {externalAuthEnabled ? (
-            <span
-              className="user-chip"
-              title="App sign-out is managed by the external auth provider"
-            >
-              <ShieldCheck size={18} />
-              External auth
-            </span>
-          ) : (
-            <a className="icon-command" href="/api/app-auth/logout" title="Sign out">
-              <LogOut size={18} />
-              Sign out
-            </a>
-          )}
+          <details className="account-menu">
+            <summary className="user-chip" title="Account">
+              {isConnected && session?.user?.imageUrl ? (
+                <img
+                  alt=""
+                  className="user-avatar"
+                  src={session.user.imageUrl}
+                />
+              ) : isConnected && session?.user ? (
+                <span className="user-avatar">{userInitial}</span>
+              ) : (
+                <UserRound size={18} />
+              )}
+              <span>
+                {isConnected && session?.user
+                  ? session.user.displayName
+                  : "Account"}
+              </span>
+              <ChevronDown className="account-menu-caret" size={16} />
+            </summary>
+            <div className="account-menu-list">
+              {isConnected ? (
+                <a href="/api/auth/logout" title="Disconnect Spotify">
+                  <LogOut size={16} />
+                  Disconnect Spotify
+                </a>
+              ) : null}
+              {externalAuthEnabled ? (
+                <span title="App sign-out is managed by the external auth provider">
+                  <ShieldCheck size={16} />
+                  External auth
+                </span>
+              ) : (
+                <a href="/api/app-auth/logout" title="Sign out">
+                  <LogOut size={16} />
+                  Sign out
+                </a>
+              )}
+            </div>
+          </details>
         </div>
       </header>
 
@@ -3870,7 +3933,11 @@ export default function Home() {
                       onClick={() => selectPlaylist(playlist.id)}
                       title={
                         playlistReadable
-                          ? undefined
+                          ? playlistButtonTitle(
+                              playlist.name,
+                              backupStatus?.unavailableTrackCount ?? 0,
+                              metadataBackup?.exportedAt
+                            )
                           : "Spotify only exposes tracks for owned or collaborative playlists"
                       }
                       type="button"
@@ -3922,27 +3989,6 @@ export default function Home() {
                             Backed up
                           </span>
                         ) : null}
-                        {playlistReadable &&
-                        (backupStatus?.unavailableTrackCount ?? 0) > 0 ? (
-                          <span
-                            className="playlist-unavailable-badge playlist-unavailable-status-badge"
-                            title="Excluded from backup and organization status because Spotify reports these tracks as unavailable"
-                          >
-                            {numberFormatter.format(
-                              backupStatus?.unavailableTrackCount ?? 0
-                            )} unavailable
-                          </span>
-                        ) : null}
-                        {metadataBackup ? (
-                          <span
-                            className="playlist-saved-badge"
-                            title={`Metadata saved ${formatShortDate(
-                              metadataBackup.exportedAt
-                            )}`}
-                          >
-                            DB saved
-                          </span>
-                        ) : null}
                       </span>
                     </button>
                   );
@@ -3985,12 +4031,41 @@ export default function Home() {
                 <Download size={20} />
                 <div>
                   <h2>{activeSource?.name ?? `Select a ${sourceKindLabel(sourceKind)}`}</h2>
-                  <p className="muted">{activeSource?.subtitle ?? "Ready"}</p>
+                  <p className="muted">
+                    {activeSource?.subtitle ?? "Ready"}
+                    {selectedMetadataBackup
+                      ? ` · metadata saved ${formatShortDate(
+                          selectedMetadataBackup.exportedAt
+                        )}`
+                      : ""}
+                  </p>
                 </div>
               </div>
               <div className="detail-actions">
                 {sourceKind === "playlist" ? (
                   <>
+                    <details className="sync-options">
+                      <summary
+                        className="icon-command"
+                        title="Sync target, mode and Auto sync"
+                      >
+                        <span className="sync-options-summary">
+                          {playlistSyncTargetLabel(
+                            musicLibraryPlaylistSyncTarget
+                          )}
+                          {" · "}
+                          {musicLibraryPlaylistSyncModeLabel(
+                            musicLibraryPlaylistSyncMode
+                          )}
+                          {playlistAutoSyncTargets[
+                            musicLibraryPlaylistSyncTarget
+                          ]
+                            ? " · Auto"
+                            : ""}
+                        </span>
+                        <ChevronDown size={16} />
+                      </summary>
+                      <div className="sync-options-menu">
                     <label className="sync-mode-control">
                       <span className="stat-label">Target</span>
                       <select
@@ -4069,6 +4144,8 @@ export default function Home() {
                           : "Auto sync"}
                       </span>
                     </label>
+                      </div>
+                    </details>
                     <button
                       className={`command secondary ${
                         canCreateMusicLibraryPlaylist ? "" : "disabled"
@@ -4119,28 +4196,9 @@ export default function Home() {
             <div className="detail-body">
               <div className="summary-strip">
                 <span>
-                  <span className="stat-label">Spotify Source</span>
-                  <span className="stat-value">
-                    {numberFormatter.format(
-                      activeSource?.tracksTotal ??
-                        (sourceKind === "playlist" ? totalTracks : 0)
-                    )}
-                  </span>
-                </span>
-                <span>
                   <span className="stat-label">{selectedTracksLabel}</span>
                   <span className="stat-value">
                     {numberFormatter.format(tracks.length)}
-                  </span>
-                </span>
-                <span>
-                  <span className="stat-label">Metadata DB</span>
-                  <span className="stat-value metadata-stat">
-                    {selectedMetadataBackup
-                      ? formatShortDate(selectedMetadataBackup.exportedAt)
-                      : sourceKind === "playlist"
-                        ? "Saving"
-                        : "N/A"}
                   </span>
                 </span>
                 <span>
@@ -4283,25 +4341,57 @@ export default function Home() {
               {!isLoadingTracks && activeSource ? (
                 <div
                   aria-label="Missing backup actions"
-                  className="provider-download backup-workflow"
+                  className={`provider-download backup-workflow ${
+                    isBackupWorkflowOpen ? "expanded" : "collapsed"
+                  }`}
                   ref={missingBackupActionsRef}
                   tabIndex={-1}
                 >
-                  <div className="backup-workflow-header">
-                    <div>
+                  <button
+                    aria-controls="missing-backup-actions-body"
+                    aria-expanded={isBackupWorkflowOpen}
+                    className="backup-workflow-header"
+                    onClick={() =>
+                      setIsBackupWorkflowExpanded((current) => !current)
+                    }
+                    type="button"
+                  >
+                    <span className="backup-workflow-heading">
                       <span className="stat-label">Missing backup actions</span>
-                      <h3>Back up tracks that are not in Navidrome</h3>
+                      <h3>
+                        {!hasUsableLibraryIndex
+                          ? "Back up tracks that are not in Navidrome"
+                          : missingBackupCount === 0
+                            ? "Every available track is in Navidrome"
+                            : missingBackupCount === 1
+                              ? "1 track isn\u2019t in Navidrome yet"
+                              : `${numberFormatter.format(
+                                  missingBackupCount
+                                )} tracks aren\u2019t in Navidrome yet`}
+                      </h3>
                       <p>
                         The track table below shows coverage. These controls only
                         target tracks that are still missing from the library index.
                       </p>
-                    </div>
+                    </span>
                     <span className="backup-workflow-count">
                       {hasUsableLibraryIndex
-                        ? `${numberFormatter.format(missingBackupCount)} missing`
+                        ? isBackupWorkflowOpen
+                          ? `${numberFormatter.format(missingBackupCount)} missing`
+                          : "Back up missing"
                         : "Run Index"}
+                      {isBackupWorkflowOpen ? (
+                        <ChevronUp size={16} />
+                      ) : (
+                        <ChevronDown size={16} />
+                      )}
                     </span>
-                  </div>
+                  </button>
+                  <div
+                    className="backup-workflow-body"
+                    hidden={!isBackupWorkflowOpen}
+                    id="missing-backup-actions-body"
+                  >
                   {unresolvedSpotifyLocalTracks.length ? (
                     <div
                       className="provider-warning backup-workflow-warning"
@@ -5192,6 +5282,7 @@ export default function Home() {
                       </>
                     ) : null}
                   </section>
+                  </div>
                 </div>
               ) : null}
 
@@ -5423,17 +5514,117 @@ export default function Home() {
             </div>
           </section>
 
-          <aside className="panel ops-panel">
-            <div className="panel-header">
-              <div className="panel-title">
-                <HardDrive size={20} />
-                <div>
-                  <h2>Backup Sources</h2>
-                  <p className="muted">Spotify to local backup path</p>
-                </div>
+          <aside
+            className={`panel ops-panel ${
+              isOpsPanelExpanded ? "expanded" : "collapsed"
+            }`}
+          >
+            <div className="ops-summary">
+              <ul aria-label="Backup sources status" className="ops-summary-list">
+                <li title={musicServerStatusLabel ?? musicServerScanLabel}>
+                  <span
+                    className={`ops-dot ${
+                      musicServerScanRunning
+                        ? "busy"
+                        : musicServerApiReady
+                          ? "ok"
+                          : "warn"
+                    }`}
+                  />
+                  <strong>Navidrome</strong>
+                  <span>
+                    {musicServerScanRunning
+                      ? "scanning"
+                      : musicServerApiReady
+                        ? "ready"
+                        : "needs attention"}
+                  </span>
+                </li>
+                <li title={libraryIndexLabel}>
+                  <span
+                    className={`ops-dot ${
+                      isScanningLibrary
+                        ? "busy"
+                        : libraryIndex?.trackCount && !libraryIndex.stale
+                          ? "ok"
+                          : "warn"
+                    }`}
+                  />
+                  <strong>Library index</strong>
+                  <span>
+                    {isScanningLibrary
+                      ? "indexing"
+                      : libraryIndex
+                        ? `${numberFormatter.format(libraryIndex.trackCount)} tracks${
+                            libraryIndex.generatedAt
+                              ? ` · ${formatShortDate(libraryIndex.generatedAt)}`
+                              : ""
+                          }`
+                        : "checking"}
+                  </span>
+                </li>
+                <li title={musicLibraryStatusLabel}>
+                  <span
+                    className={`ops-dot ${musicLibraryReady ? "ok" : "warn"}`}
+                  />
+                  <strong>Folder</strong>
+                  <span>{musicLibraryReady ? "ready" : "needs attention"}</span>
+                </li>
+                {plexSettings?.enabled ? (
+                  <li title={plexSettings.status.message}>
+                    <span
+                      className={`ops-dot ${
+                        plexSettings.status.state === "ready" ? "ok" : "warn"
+                      }`}
+                    />
+                    <strong>Plex</strong>
+                    <span>
+                      {plexSettings.status.state === "ready"
+                        ? "ready"
+                        : "needs attention"}
+                    </span>
+                  </li>
+                ) : null}
+              </ul>
+              <div className="ops-summary-actions">
+                <button
+                  className="icon-command"
+                  disabled={musicServerScanControlsDisabled}
+                  onClick={() => void startMusicServerScanAction("quick")}
+                  title="Start quick Navidrome scan"
+                  type="button"
+                >
+                  <RefreshCw
+                    className={
+                      musicServerScanBusy === "quick" || musicServerScanRunning
+                        ? "spin"
+                        : undefined
+                    }
+                    size={16}
+                  />
+                  Scan
+                </button>
+                <button
+                  aria-controls="backup-sources-details"
+                  aria-expanded={isOpsPanelExpanded}
+                  className="icon-command"
+                  onClick={() => setIsOpsPanelExpanded((current) => !current)}
+                  type="button"
+                >
+                  Details
+                  {isOpsPanelExpanded ? (
+                    <ChevronUp size={16} />
+                  ) : (
+                    <ChevronDown size={16} />
+                  )}
+                </button>
               </div>
             </div>
-            <div className="ops-body">
+            <div
+              className="ops-body"
+              hidden={!isOpsPanelExpanded}
+              id="backup-sources-details"
+            >
               <div className="ops-column ops-scan-column">
                 <div className="provider-row with-action index-row navidrome-scan-row">
                 <span
@@ -6250,6 +6441,34 @@ function parseMusicLibraryPlaylistSyncTarget(
 
 function playlistSyncTargetLabel(target: MusicLibraryPlaylistSyncTarget) {
   return target === "plex" ? "Plex" : "Navidrome";
+}
+
+function playlistButtonTitle(
+  name: string,
+  unavailableTrackCount: number,
+  metadataExportedAt?: string
+) {
+  const details = [name];
+
+  if (unavailableTrackCount > 0) {
+    details.push(
+      `${numberFormatter.format(unavailableTrackCount)} unavailable on Spotify`
+    );
+  }
+
+  if (metadataExportedAt) {
+    details.push(`Metadata saved ${formatShortDate(metadataExportedAt)}`);
+  }
+
+  return details.join(" · ");
+}
+
+function musicLibraryPlaylistSyncModeLabel(mode: MusicLibraryPlaylistSyncMode) {
+  if (mode === "append") {
+    return "Append";
+  }
+
+  return mode === "fullsync" ? "Full sync" : "Replace";
 }
 
 function playlistAutoSyncStorageKey(
