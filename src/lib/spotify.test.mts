@@ -732,6 +732,32 @@ test("reads the Liked Songs' tracks from the user's library", async () => {
   }
 });
 
+test("asks to reconnect Spotify when it refuses the Liked Songs", async () => {
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (async () =>
+    jsonResponse(
+      { error: { message: "Insufficient client scope", status: 403 } },
+      { status: 403 }
+    )) as typeof fetch;
+
+  try {
+    await assert.rejects(
+      getPlaylistTracks(
+        {
+          access_token: "token",
+          expires_at: Date.now() + 60_000,
+          token_type: "Bearer"
+        },
+        "liked"
+      ),
+      /reconnect Spotify/
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 function spotifyTrack(track: Partial<SpotifyTrackObject>): SpotifyTrackObject {
   return {
     type: "track",
