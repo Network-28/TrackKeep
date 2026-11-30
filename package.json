@@ -1,6 +1,6 @@
 {
   "name": "trackkeep",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "private": true,
   "description": "TrackKeep is a web app for backing up Spotify playlist metadata and preparing authorized media backups.",
   "scripts": {
