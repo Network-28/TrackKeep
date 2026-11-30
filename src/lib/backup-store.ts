@@ -101,7 +101,7 @@ export function persistPlaylistBackup({
   tracks
 }: {
   playlist: PlaylistSummary;
-  source: "export" | "playlist-load";
+  source: "export" | "playlist-load" | "pre-sort";
   tracks: BackupTrack[];
 }) {
   const db = getPlaylistBackupDatabase();

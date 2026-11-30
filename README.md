@@ -448,6 +448,7 @@ names remain supported as legacy fallbacks.
 - Dry-run bulk candidate previews with live progress before provider downloads
 - Resumable background bulk playlist jobs with cancellation, retry, per-track waits, chunk pauses, progress reporting, and partial-failure reporting
 - Bulk job history with status and playlist filters, per-job retry and delete, and manual cleanup of finished jobs
+- Playlist sorting on Spotify by date added, title, artist, album, release date or duration (either direction), plus shuffle and reverse. Tracks are moved in place so they keep their date added, a backup of the previous order is saved first, and the last sort can be undone. Sorting needs Spotify's playlist edit permission, so sessions connected before this feature must reconnect Spotify once
 - Playlist backup history: a snapshot each time a playlist's name or track list changes, with what was added or removed, JSON export, and restore of any snapshot to a Navidrome or Plex playlist
 - Ogg Opus output up to 192 kbps by default, configurable to 160/192/256 kbps caps, with optional MP3 192/256/320 kbps fallback and MP3 kept as a legacy compatibility option
 - Navidrome volume staging with idle cleanup for abandoned failed download/convert temp files
