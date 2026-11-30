@@ -456,6 +456,12 @@ export async function getPlaylistTracks(
           )}/items?limit=50&market=${spotifyAvailabilityFallbackMarket}`
     );
   } catch (error) {
+    if (isSpotifyApiStatus(error, 403) && isLikedSongsPlaylistId(playlistId)) {
+      throw new Error(
+        "Spotify refused to share your Liked Songs. Disconnect and reconnect Spotify in TrackKeep so it can read your library."
+      );
+    }
+
     if (isSpotifyApiStatus(error, 403)) {
       throw new Error(
         "Spotify only exposes playlist tracks for playlists owned by or collaborated on by the connected Spotify user. Choose an owned or collaborative playlist, or copy this playlist into that user's account first."
