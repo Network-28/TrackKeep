@@ -32,6 +32,15 @@ of sorting.
   it to. It never changes a playlist on its own.
 - If Spotify refuses to share Liked Songs, TrackKeep asks you to reconnect
   Spotify instead of showing an error about playlist ownership.
+- **A cleaner main screen.** The colors and features are the same, with less
+  on screen at once. Backup Sources is one status line, with the scan, index
+  and folder cards a click away under Details. Missing backup actions fold
+  into one row until opened, and open on their own when a track's Find Source
+  is used or a download is running. Target, Mode and Auto sync sit in one
+  menu next to Sync library. Playlists are single rows with one status each,
+  and organized tracks show their file path and delete button on hover.
+  Backups, Settings and Help are icons in the header, and Disconnect Spotify
+  and Sign out are in the account menu.
 - GitHub releases are titled "TrackKeep X.Y.Z", without a "v", like earlier
   releases.
 

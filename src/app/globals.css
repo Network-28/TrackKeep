@@ -3475,3 +3475,472 @@ button.folder-plan-status.organize:hover:not(:disabled) {
     grid-template-columns: minmax(0, 1fr) 40px 40px;
   }
 }
+
+/* ------------------------------------------------------------------
+   Cleaner layout (1.14): calmer spacing, tucked secondary controls,
+   compact playlist and track rows. Kept in one block so it is easy to
+   adjust or revert as a unit.
+   ------------------------------------------------------------------ */
+
+.ops-body[hidden],
+.backup-workflow-body[hidden] {
+  display: none;
+}
+
+/* Spacing and hierarchy */
+.app-shell {
+  padding: 28px 32px;
+}
+
+.topbar {
+  margin-bottom: 28px;
+  width: 100%;
+}
+
+.brand-mark {
+  box-shadow: none;
+}
+
+.workspace-grid {
+  gap: 20px;
+  width: 100%;
+}
+
+.panel {
+  box-shadow: none;
+}
+
+.panel-header {
+  border-bottom-color: transparent;
+  padding: 18px 20px 10px;
+}
+
+.detail-body {
+  padding: 0 20px 24px;
+}
+
+.stat-label {
+  color: #829187;
+}
+
+.provider-download p,
+.section-heading p,
+.folder-plan-description {
+  color: #8d9b91;
+}
+
+.folder-plan-section {
+  margin-bottom: 20px;
+}
+
+.folder-plan-disclosure {
+  border-color: transparent;
+}
+
+.ops-panel .provider-row,
+.backup-workflow-section {
+  background: var(--surface-strong);
+  border-color: transparent;
+}
+
+.app-footer {
+  opacity: 0.7;
+}
+
+/* Header: icon links and an account menu */
+.topbar-actions {
+  gap: 6px;
+}
+
+.topbar-icon {
+  background: transparent;
+  border-color: transparent;
+  color: var(--muted);
+  min-width: 40px;
+  padding: 9px;
+}
+
+.topbar-icon:hover {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.account-menu {
+  position: relative;
+}
+
+.account-menu > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.account-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.account-menu-caret {
+  color: var(--muted);
+}
+
+.account-menu-list {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  display: grid;
+  min-width: 200px;
+  padding: 6px;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+}
+
+.account-menu-list > a,
+.account-menu-list > span {
+  align-items: center;
+  border-radius: 6px;
+  color: var(--ink);
+  display: flex;
+  font-weight: 600;
+  gap: 10px;
+  padding: 9px 10px;
+}
+
+.account-menu-list > span {
+  color: var(--muted);
+}
+
+.account-menu-list > a:hover {
+  background: var(--surface-strong);
+}
+
+/* Backup sources: one status line, details on demand */
+.ops-summary {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+  justify-content: space-between;
+  padding: 12px 16px;
+}
+
+.ops-panel.expanded .ops-summary {
+  border-bottom: 1px solid var(--line);
+}
+
+.ops-summary-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ops-summary-list li {
+  align-items: center;
+  color: var(--muted);
+  display: inline-flex;
+  font-size: 0.86rem;
+  gap: 7px;
+}
+
+.ops-summary-list strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.ops-dot {
+  border-radius: 50%;
+  display: inline-block;
+  flex: 0 0 8px;
+  height: 8px;
+  width: 8px;
+}
+
+.ops-dot.ok {
+  background: var(--spotify-bright);
+  box-shadow: 0 0 0 3px rgba(37, 230, 109, 0.15);
+}
+
+.ops-dot.warn {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px rgba(243, 184, 75, 0.18);
+}
+
+.ops-dot.busy {
+  animation: ops-dot-pulse 1.2s ease-in-out infinite;
+  background: var(--teal);
+}
+
+@keyframes ops-dot-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.ops-summary-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.ops-summary-actions .icon-command {
+  font-size: 0.82rem;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 10px;
+}
+
+/* Sync options folded into one control */
+.sync-options {
+  position: relative;
+}
+
+.sync-options > summary {
+  color: var(--muted);
+  font-weight: 600;
+  list-style: none;
+  white-space: nowrap;
+}
+
+.sync-options > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sync-options[open] > summary,
+.sync-options > summary:hover {
+  color: var(--ink);
+}
+
+.sync-options-menu {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  display: grid;
+  gap: 8px;
+  min-width: 240px;
+  padding: 10px;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 15;
+}
+
+.sync-options-menu .sync-mode-control {
+  justify-content: space-between;
+}
+
+/* Four headline numbers instead of six */
+.summary-strip {
+  border-bottom-color: transparent;
+  gap: 20px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 6px 20px 18px;
+}
+
+/* Missing backup actions: one line until opened */
+.backup-workflow {
+  background: var(--surface-strong);
+  border-color: transparent;
+  margin-bottom: 20px;
+}
+
+.backup-workflow-header {
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  padding: 2px 2px 12px;
+  text-align: left;
+  width: 100%;
+}
+
+.backup-workflow.collapsed .backup-workflow-header {
+  align-items: center;
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+.backup-workflow.collapsed .backup-workflow-heading .stat-label,
+.backup-workflow.collapsed .backup-workflow-heading p {
+  display: none;
+}
+
+.backup-workflow-header:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.backup-workflow-heading {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.backup-workflow-count {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.backup-workflow-body {
+  display: grid;
+  gap: 10px;
+}
+
+/* Compact playlist rows */
+.playlist-list {
+  gap: 2px;
+  grid-auto-rows: max-content;
+  padding: 4px 12px 16px;
+}
+
+.playlist-button {
+  background: transparent;
+  border-color: transparent;
+  gap: 10px;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  min-height: 0;
+  padding: 8px 10px;
+}
+
+.playlist-button:hover {
+  background: var(--surface-strong);
+}
+
+.playlist-button.active {
+  background: var(--surface-strong);
+  border-color: transparent;
+  box-shadow: inset 3px 0 0 var(--spotify-bright);
+}
+
+.playlist-button .playlist-art {
+  width: 36px;
+}
+
+.playlist-name {
+  font-size: 0.92rem;
+}
+
+.playlist-count {
+  font-size: 0.76rem;
+}
+
+.playlist-status-row {
+  display: flex;
+  grid-column: auto;
+  justify-content: flex-end;
+}
+
+.playlist-primary-status-badge {
+  background: transparent;
+  border-color: transparent;
+  font-size: 0.72rem;
+  padding: 0;
+}
+
+/* Quieter track rows */
+.track-row {
+  border-top-color: rgba(39, 49, 41, 0.6);
+  min-height: 46px;
+  padding: 6px 12px;
+}
+
+.track-row > .track-cell:first-child {
+  color: var(--muted);
+}
+
+.track-subtitle {
+  font-size: 0.8rem;
+}
+
+.track-status.exists,
+.track-status.missing,
+.track-status.unindexed,
+.track-status.unavailable {
+  background: transparent;
+  border-color: transparent;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.track-status.exists::before,
+.track-status.missing::before,
+.track-status.unindexed::before,
+.track-status.unavailable::before {
+  background: currentColor;
+  border-radius: 50%;
+  content: "";
+  height: 7px;
+  width: 7px;
+}
+
+/* File paths and delete for tracks already organized show on hover or focus */
+.library-cell {
+  justify-content: center;
+}
+
+@media (hover: hover) {
+  .track-status-actions:has(.track-status.exists) + .track-note {
+    display: none;
+  }
+
+  .track-row .track-status.delete {
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+
+  .track-row:hover .track-status-actions:has(.track-status.exists) + .track-note,
+  .track-row:focus-within .track-status-actions:has(.track-status.exists) + .track-note {
+    display: block;
+  }
+
+  .track-row:hover .track-status.delete,
+  .track-row:focus-within .track-status.delete {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .app-shell {
+    padding: 16px;
+  }
+
+  .topbar {
+    align-items: center;
+    flex-direction: row;
+  }
+
+  .topbar-actions {
+    justify-content: flex-end;
+    width: auto;
+  }
+
+  .summary-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .ops-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .detail-panel > .panel-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .backup-workflow-count {
+    justify-self: start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ops-dot.busy {
+    animation: none;
+  }
+}
