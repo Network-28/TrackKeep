@@ -32,6 +32,7 @@ import {
   providerBulkMinimumMatchScore,
   SOURCE_PROVIDER_CATALOG
 } from "@/lib/providers/types";
+import { PlaylistSortPanel } from "./playlist-sort-panel";
 
 type UserProfile = {
   displayName: string;
@@ -2401,6 +2402,44 @@ export default function Home() {
   const selectedPlaylistCatalogSnapshotId = playlists.find(
     (playlist) => playlist.id === selectedPlaylistId
   )?.snapshotId;
+
+  const canSortSelectedPlaylist = Boolean(
+    !isLoadingTracks &&
+      selectedPlaylist &&
+      selectedPlaylist.id === selectedPlaylistId &&
+      (selectedPlaylist.collaborative ||
+        (session?.user?.id && selectedPlaylist.ownerId === session.user.id))
+  );
+  // Unavailable tracks still hold a position on Spotify, so the preview sorts
+  // the same full list the server will.
+  const sortableSelectedPlaylistTracks = useMemo(
+    () =>
+      [...tracks, ...unavailableTracks].sort(
+        (left, right) => left.position - right.position
+      ),
+    [tracks, unavailableTracks]
+  );
+  // A new snapshot id makes the catalog entry differ, which reloads the
+  // playlist's tracks in their new order.
+  const handlePlaylistSorted = useCallback(
+    (snapshotId?: string) => {
+      if (!selectedPlaylistId) {
+        return;
+      }
+
+      setPlaylists((current) =>
+        current.map((playlist) =>
+          playlist.id === selectedPlaylistId
+            ? {
+                ...playlist,
+                snapshotId: snapshotId ?? `${playlist.snapshotId ?? ""}:sorted:${Date.now()}`
+              }
+            : playlist
+        )
+      );
+    },
+    [selectedPlaylistId]
+  );
 
   useEffect(() => {
     if (sourceKind !== "playlist") {
@@ -5154,6 +5193,21 @@ export default function Home() {
                     ) : null}
                   </section>
                 </div>
+              ) : null}
+
+              {sourceKind === "playlist" && selectedPlaylistId ? (
+                <PlaylistSortPanel
+                  canSort={canSortSelectedPlaylist}
+                  disabledReason={
+                    isLoadingTracks
+                      ? "Wait for the playlist to finish loading"
+                      : "Spotify only lets you reorder playlists you own or collaborate on"
+                  }
+                  key={selectedPlaylistId}
+                  onSorted={handlePlaylistSorted}
+                  playlistId={selectedPlaylistId}
+                  tracks={sortableSelectedPlaylistTracks}
+                />
               ) : null}
 
               {isLoadingTracks ? (

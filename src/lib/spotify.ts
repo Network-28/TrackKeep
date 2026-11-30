@@ -236,8 +236,27 @@ export const SPOTIFY_SCOPES = [
   "user-read-private",
   "playlist-read-private",
   "playlist-read-collaborative",
+  "playlist-modify-public",
+  "playlist-modify-private",
   "user-library-read"
 ];
+
+// Sorting writes the new order back to Spotify, which older sessions were
+// never granted.
+export const SPOTIFY_PLAYLIST_MODIFY_SCOPES = [
+  "playlist-modify-public",
+  "playlist-modify-private"
+];
+
+export function spotifyTokenCanModifyPlaylists(tokenSet: SpotifyTokenSet) {
+  if (!tokenSet.scope) {
+    return false;
+  }
+
+  const granted = new Set(tokenSet.scope.split(/\s+/));
+
+  return SPOTIFY_PLAYLIST_MODIFY_SCOPES.every((scope) => granted.has(scope));
+}
 
 export const unresolvedSpotifyLocalTrackMessage =
   "Spotify returned this playlist row as a local file instead of a catalog track. Remove and re-add the Spotify catalog track before backing it up.";
@@ -481,6 +500,61 @@ export async function getPlaylistTracks(
       item.metadataWarning
     )
   );
+}
+
+// Reads the playlist exactly as Spotify stores it, one entry per position,
+// without the catalog lookups that replace local files. Sorting and reordering
+// need the real positions and URIs, and this keeps a large playlist to one
+// request per 50 items.
+export async function getPlaylistItemsForReorder(
+  tokenSet: SpotifyTokenSet,
+  playlistId: string
+) {
+  const items = await getAllPages<SpotifyPlaylistTrackItem>(
+    tokenSet,
+    `/playlists/${encodeURIComponent(
+      playlistId
+    )}/items?limit=50&market=${spotifyAvailabilityFallbackMarket}`
+  );
+
+  return items.map((item, index) => {
+    const rawTrack = item.item ?? item.track;
+
+    return mapTrackObject(
+      rawTrack ? { ...rawTrack, is_local: rawTrack.is_local ?? item.is_local } : null,
+      index,
+      item.added_at
+    );
+  });
+}
+
+// Moves a run of playlist items with Spotify's reorder call and returns the
+// playlist's new snapshot id. Positions refer to the playlist as it was at
+// `snapshotId`, before this move.
+export async function movePlaylistItems(
+  tokenSet: SpotifyTokenSet,
+  playlistId: string,
+  move: { insertBefore: number; rangeLength: number; rangeStart: number },
+  snapshotId?: string
+) {
+  const response = await spotifyFetch<{ snapshot_id?: string }>(
+    tokenSet,
+    `/playlists/${encodeURIComponent(playlistId)}/items`,
+    {
+      body: JSON.stringify({
+        insert_before: move.insertBefore,
+        range_length: move.rangeLength,
+        range_start: move.rangeStart,
+        ...(snapshotId ? { snapshot_id: snapshotId } : {})
+      }),
+      headers: {
+        "Content-Type": "application/json"
+      },
+      method: "PUT"
+    }
+  );
+
+  return response.snapshot_id ?? snapshotId;
 }
 
 async function resolveLocalPlaylistTracks(
@@ -1712,6 +1786,6 @@ class SpotifyApiError extends Error {
   }
 }
 
-function isSpotifyApiStatus(error: unknown, status: number) {
+export function isSpotifyApiStatus(error: unknown, status: number) {
   return error instanceof SpotifyApiError && error.status === status;
 }

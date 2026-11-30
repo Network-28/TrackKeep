@@ -3150,6 +3150,113 @@ button.folder-plan-status.organize:hover:not(:disabled) {
   color: var(--spotify-bright);
 }
 
+.playlist-sort {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  min-width: 0;
+}
+
+.playlist-sort-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.playlist-sort-dialog {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.playlist-sort-dialog-header {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+}
+
+.playlist-sort-close {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.playlist-sort-close:hover {
+  color: var(--ink);
+}
+
+.playlist-sort-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.playlist-sort-preview {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.playlist-sort-preview ol {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding-left: 22px;
+}
+
+.playlist-sort-preview li {
+  min-width: 0;
+}
+
+.playlist-sort-preview li .track-title,
+.playlist-sort-preview li .track-subtitle {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playlist-sort-preview p,
+.playlist-sort-hint {
+  font-size: 0.8rem;
+  margin: 0;
+}
+
+.playlist-sort-dialog > .command {
+  justify-self: start;
+}
+
+.playlist-sort-note,
+.playlist-sort-error {
+  font-size: 0.82rem;
+  margin: 0;
+}
+
+.playlist-sort-note {
+  color: #b9ffd0;
+}
+
+.playlist-sort-error {
+  color: var(--coral);
+}
+
+.playlist-sort-error a {
+  color: var(--ink);
+}
+
 @media (max-width: 1100px) {
   .ops-body {
     grid-template-columns: 1fr;
