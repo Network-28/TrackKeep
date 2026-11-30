@@ -394,7 +394,49 @@ export async function getUserPlaylists(tokenSet: SpotifyTokenSet) {
   return hydratedPlaylists.map(mapPlaylist).filter((playlist) => playlist.id);
 }
 
+// Liked Songs are not a playlist in Spotify's Web API: /me/playlists leaves them out and
+// they are read from /me/tracks instead. TrackKeep shows them as a playlist of the connected
+// user with this id, which no Spotify playlist id (22 base62 characters) can be.
+export const LIKED_SONGS_PLAYLIST_ID = "liked";
+
+export function isLikedSongsPlaylistId(playlistId: string) {
+  return playlistId === LIKED_SONGS_PLAYLIST_ID;
+}
+
+// The connected user's Liked Songs as a playlist summary. /me/tracks has no snapshot id, so
+// one is made of the count and the newest like: liking or unliking a song changes it.
+export async function getLikedSongsPlaylist(
+  tokenSet: SpotifyTokenSet,
+  user?: Pick<SpotifyUserProfile, "displayName" | "id">
+) {
+  const [page, owner] = await Promise.all([
+    spotifyFetch<SpotifyPaging<SpotifyPlaylistTrackItem>>(
+      tokenSet,
+      "/me/tracks?limit=1"
+    ),
+    user ?? getCurrentUser(tokenSet)
+  ]);
+  const total = typeof page.total === "number" ? page.total : 0;
+  const newestAddedAt = page.items?.[0]?.added_at ?? "";
+
+  return mapPlaylist({
+    collaborative: false,
+    description: "Songs you liked on Spotify",
+    external_urls: { spotify: "https://open.spotify.com/collection/tracks" },
+    id: LIKED_SONGS_PLAYLIST_ID,
+    items: { total },
+    name: "Liked Songs",
+    owner: { display_name: owner.displayName, id: owner.id },
+    public: false,
+    snapshot_id: `liked:${total}:${newestAddedAt}`
+  });
+}
+
 export async function getPlaylist(tokenSet: SpotifyTokenSet, playlistId: string) {
+  if (isLikedSongsPlaylistId(playlistId)) {
+    return getLikedSongsPlaylist(tokenSet);
+  }
+
   return mapPlaylist(await fetchPlaylistSummary(tokenSet, playlistId));
 }
 
@@ -407,9 +449,11 @@ export async function getPlaylistTracks(
   try {
     items = await getAllPages<SpotifyPlaylistTrackItem>(
       tokenSet,
-      `/playlists/${encodeURIComponent(
-        playlistId
-      )}/items?limit=50&market=${spotifyAvailabilityFallbackMarket}`
+      isLikedSongsPlaylistId(playlistId)
+        ? `/me/tracks?limit=50&market=${spotifyAvailabilityFallbackMarket}`
+        : `/playlists/${encodeURIComponent(
+            playlistId
+          )}/items?limit=50&market=${spotifyAvailabilityFallbackMarket}`
     );
   } catch (error) {
     if (isSpotifyApiStatus(error, 403)) {
