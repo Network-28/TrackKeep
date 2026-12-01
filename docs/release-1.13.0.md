@@ -40,7 +40,9 @@ of sorting.
   menu next to Sync library. Playlists are single rows with one status each,
   and organized tracks show their file path and delete button on hover.
   Backups, Settings and Help are icons in the header, and Disconnect Spotify
-  and Sign out are in the account menu.
+  and Sign out are in the account menu. The separate "Album organization
+  targets" list is gone, since the track table already flags each track that
+  needs organizing and the Organize button handles them all.
 - GitHub releases are titled "TrackKeep X.Y.Z", without a "v", like earlier
   releases.
 
