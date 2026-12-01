@@ -8,6 +8,7 @@ import { getSpotifySession, withSessionCookie } from "@/lib/server-session";
 import {
   getCurrentUser,
   getPlaylist,
+  isLikedSongsPlaylistId,
   refreshAccessToken,
   spotifyTokenCanModifyPlaylists
 } from "@/lib/spotify";
@@ -71,6 +72,14 @@ export async function POST(request: Request, context: RouteContext) {
     }
 
     const { playlistId } = await context.params;
+
+    if (isLikedSongsPlaylistId(playlistId)) {
+      return respond(
+        { error: "Spotify doesn't let apps reorder Liked Songs." },
+        400
+      );
+    }
+
     const [playlist, user] = await Promise.all([
       getPlaylist(session.token, playlistId),
       getCurrentUser(session.token)

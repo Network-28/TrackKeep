@@ -2412,8 +2412,12 @@ export default function Home() {
     (playlist) => playlist.id === selectedPlaylistId
   )?.snapshotId;
 
+  // Spotify's API has no way to reorder Liked Songs ("liked" matches
+  // LIKED_SONGS_PLAYLIST_ID in lib/spotify, which is server-only).
+  const isLikedSongsSelected = selectedPlaylistId === "liked";
   const canSortSelectedPlaylist = Boolean(
     !isLoadingTracks &&
+      !isLikedSongsSelected &&
       selectedPlaylist &&
       selectedPlaylist.id === selectedPlaylistId &&
       (selectedPlaylist.collaborative ||
@@ -5112,7 +5116,9 @@ export default function Home() {
                   disabledReason={
                     isLoadingTracks
                       ? "Wait for the playlist to finish loading"
-                      : "Spotify only lets you reorder playlists you own or collaborate on"
+                      : isLikedSongsSelected
+                        ? "Spotify doesn't let apps reorder Liked Songs"
+                        : "Spotify only lets you reorder playlists you own or collaborate on"
                   }
                   key={selectedPlaylistId}
                   onSorted={handlePlaylistSorted}
