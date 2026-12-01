@@ -12,7 +12,7 @@ music server that works like a private Spotify.
 If Spotify removes a song, loses a licence, or you cancel your subscription, your
 playlists and the music in them are still on your own drive.
 
-Current stable release: `1.12.0` —
+Current stable release: `1.13.0` —
 [download / release notes](https://github.com/Network-28/TrackKeep/releases/latest)
 
 > **New here? Read this first.** TrackKeep is not a standalone music player. It
@@ -252,7 +252,7 @@ the right image.)
 | --- | --- |
 | `ghcr.io/network-28/spotifybu:latest` | Normal installs. Built from `main`. |
 | `ghcr.io/network-28/spotifybu:dev` | Testing upcoming changes. Built from `dev`, may be unstable. |
-| `ghcr.io/network-28/spotifybu:1.12.0` | Pinning an exact release. |
+| `ghcr.io/network-28/spotifybu:1.13.0` | Pinning an exact release. |
 
 #### Option 1 — Docker Compose (recommended)
 
@@ -424,6 +424,7 @@ names remain supported as legacy fallbacks.
 - Settings page for changing the TrackKeep app username and password
 - Settings page with the canonical TrackKeep organize scheme
 - Playlist listing with private and collaborative playlist scopes
+- Liked Songs listed as a playlist (read from the Spotify library with the `user-library-read` scope)
 - Playlist rail badges for fully backed-up playlists and changed playlists with unbacked-up track counts
 - API-key-protected Homepage custom API widget statistics
 - SQLite-backed playlist metadata backup snapshots saved under the TrackKeep config directory
@@ -447,6 +448,7 @@ names remain supported as legacy fallbacks.
 - Dry-run bulk candidate previews with live progress before provider downloads
 - Resumable background bulk playlist jobs with cancellation, retry, per-track waits, chunk pauses, progress reporting, and partial-failure reporting
 - Bulk job history with status and playlist filters, per-job retry and delete, and manual cleanup of finished jobs
+- Playlist sorting on Spotify by date added, title, artist, album, release date or duration (either direction), plus shuffle and reverse. Tracks are moved in place so they keep their date added, a backup of the previous order is saved first, and the last sort can be undone. Sorting needs Spotify's playlist edit permission, so sessions connected before this feature must reconnect Spotify once
 - Playlist backup history: a snapshot each time a playlist's name or track list changes, with what was added or removed, JSON export, and restore of any snapshot to a Navidrome or Plex playlist
 - Ogg Opus output up to 192 kbps by default, configurable to 160/192/256 kbps caps, with optional MP3 192/256/320 kbps fallback and MP3 kept as a legacy compatibility option
 - Navidrome volume staging with idle cleanup for abandoned failed download/convert temp files

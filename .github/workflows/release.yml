@@ -23,7 +23,10 @@ jobs:
     steps:
       - name: Work out the tag
         id: tag
-        run: echo "tag=${INPUT_TAG:-$GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+        run: |
+          tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
         env:
           INPUT_TAG: ${{ inputs.tag }}
 
@@ -35,15 +38,15 @@ jobs:
       - name: Find release notes
         id: notes
         run: |
-          f="docs/release-${TAG#v}.md"
+          f="docs/release-${VERSION}.md"
           if [ -f "$f" ]; then echo "path=$f" >> "$GITHUB_OUTPUT"; fi
         env:
-          TAG: ${{ steps.tag.outputs.tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
-          name: TrackKeep ${{ steps.tag.outputs.tag }}
+          name: TrackKeep ${{ steps.tag.outputs.version }}
           body_path: ${{ steps.notes.outputs.path }}
           generate_release_notes: ${{ steps.notes.outputs.path == '' }}

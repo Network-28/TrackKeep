@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronUp,
   CircleAlert,
-  Clock3,
   Download,
   HardDrive,
   History,
@@ -24,6 +23,7 @@ import {
   Settings,
   ShieldCheck,
   Trash2,
+  UserRound,
   XCircle
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -32,6 +32,7 @@ import {
   providerBulkMinimumMatchScore,
   SOURCE_PROVIDER_CATALOG
 } from "@/lib/providers/types";
+import { PlaylistSortPanel } from "./playlist-sort-panel";
 
 type UserProfile = {
   displayName: string;
@@ -146,24 +147,6 @@ type FolderPlan = {
   relativePath: string;
   trackCount: number;
   trackIds: string[];
-};
-
-type FolderPlanDisplayStatus =
-  | "download"
-  | "folder-ready"
-  | "organize"
-  | "partial"
-  | "ready"
-  | "scan";
-
-type FolderPlanSummary = FolderPlan & {
-  backedUpCount: number;
-  countLabel: string;
-  missingCount: number;
-  organizeCount: number;
-  organizeTrackPositions: number[];
-  status: FolderPlanDisplayStatus;
-  statusLabel: string;
 };
 
 type IndexedTrack = {
@@ -649,7 +632,6 @@ type BulkDownloadProgress = {
 
 const numberFormatter = new Intl.NumberFormat("en-US");
 const libraryOrganizeBatchSize = 10;
-const folderPlanPreviewLimit = 5;
 const providerSearchOrder = ["youtube", "jiosaavn"] as const;
 const singleTrackProviderSearchLimit = 8;
 const providerDownloadPollIntervalMs = 2500;
@@ -779,10 +761,9 @@ export default function Home() {
   const [unavailableLibraryMatches, setUnavailableLibraryMatches] = useState<
     LibraryMatch[]
   >([]);
-  const [folderPlans, setFolderPlans] = useState<FolderPlan[]>([]);
-  const [isFolderPlanSectionExpanded, setIsFolderPlanSectionExpanded] =
+  const [isOpsPanelExpanded, setIsOpsPanelExpanded] = useState(false);
+  const [isBackupWorkflowExpanded, setIsBackupWorkflowExpanded] =
     useState(false);
-  const [showAllFolderPlans, setShowAllFolderPlans] = useState(false);
   const [libraryIndex, setLibraryIndex] =
     useState<MusicLibraryIndexSummary | null>(null);
   const [libraryIndexScan, setLibraryIndexScan] =
@@ -919,6 +900,40 @@ export default function Home() {
       unavailableTracks.length
     ]
   );
+
+  useEffect(() => {
+    // Close the header account menu and sync options popover on an outside
+    // click or Escape, like a regular menu.
+    const menuSelector = "details.account-menu[open], details.sync-options[open]";
+
+    function closeMenus(except?: Element | null) {
+      document.querySelectorAll<HTMLDetailsElement>(menuSelector).forEach((menu) => {
+        if (menu !== except) {
+          menu.open = false;
+        }
+      });
+    }
+
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target instanceof Element ? event.target : null;
+
+      closeMenus(target?.closest("details.account-menu, details.sync-options"));
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        closeMenus();
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
 
   useEffect(() => {
     bulkDownloadJobRef.current = bulkDownloadJob;
@@ -1928,18 +1943,22 @@ export default function Home() {
   }, []);
 
   const scrollToMissingBackupActions = useCallback(() => {
-    const actionsElement = missingBackupActionsRef.current;
+    setIsBackupWorkflowExpanded(true);
 
-    if (!actionsElement) {
-      return;
-    }
+    window.requestAnimationFrame(() => {
+      const actionsElement = missingBackupActionsRef.current;
 
-    actionsElement.scrollIntoView({
-      behavior: "smooth",
-      block: "start"
-    });
-    actionsElement.focus({
-      preventScroll: true
+      if (!actionsElement) {
+        return;
+      }
+
+      actionsElement.scrollIntoView({
+        behavior: "smooth",
+        block: "start"
+      });
+      actionsElement.focus({
+        preventScroll: true
+      });
     });
   }, []);
 
@@ -2148,9 +2167,6 @@ export default function Home() {
       setTracks(response.tracks);
       setUnavailableTracks([]);
       setUnavailableLibraryMatches([]);
-      setFolderPlans(response.folderPlans);
-      setIsFolderPlanSectionExpanded(false);
-      setShowAllFolderPlans(false);
       setLibraryMatches(response.libraryMatches);
     } catch (error) {
       setRequestError(errorMessage(error));
@@ -2170,9 +2186,6 @@ export default function Home() {
     setTracks([]);
     setUnavailableTracks([]);
     setUnavailableLibraryMatches([]);
-    setFolderPlans([]);
-    setIsFolderPlanSectionExpanded(false);
-    setShowAllFolderPlans(false);
     setLibraryMatches([]);
     setSelectedPlaylist(null);
     setSelectedMetadataBackup(null);
@@ -2190,9 +2203,6 @@ export default function Home() {
         setTracks([]);
         setUnavailableTracks([]);
         setUnavailableLibraryMatches([]);
-        setFolderPlans([]);
-        setIsFolderPlanSectionExpanded(false);
-        setShowAllFolderPlans(false);
         setLibraryMatches([]);
         setSelectedMetadataBackup(null);
       }
@@ -2402,6 +2412,44 @@ export default function Home() {
     (playlist) => playlist.id === selectedPlaylistId
   )?.snapshotId;
 
+  const canSortSelectedPlaylist = Boolean(
+    !isLoadingTracks &&
+      selectedPlaylist &&
+      selectedPlaylist.id === selectedPlaylistId &&
+      (selectedPlaylist.collaborative ||
+        (session?.user?.id && selectedPlaylist.ownerId === session.user.id))
+  );
+  // Unavailable tracks still hold a position on Spotify, so the preview sorts
+  // the same full list the server will.
+  const sortableSelectedPlaylistTracks = useMemo(
+    () =>
+      [...tracks, ...unavailableTracks].sort(
+        (left, right) => left.position - right.position
+      ),
+    [tracks, unavailableTracks]
+  );
+  // A new snapshot id makes the catalog entry differ, which reloads the
+  // playlist's tracks in their new order.
+  const handlePlaylistSorted = useCallback(
+    (snapshotId?: string) => {
+      if (!selectedPlaylistId) {
+        return;
+      }
+
+      setPlaylists((current) =>
+        current.map((playlist) =>
+          playlist.id === selectedPlaylistId
+            ? {
+                ...playlist,
+                snapshotId: snapshotId ?? `${playlist.snapshotId ?? ""}:sorted:${Date.now()}`
+              }
+            : playlist
+        )
+      );
+    },
+    [selectedPlaylistId]
+  );
+
   useEffect(() => {
     if (sourceKind !== "playlist") {
       return;
@@ -2413,9 +2461,6 @@ export default function Home() {
       setTracks([]);
       setUnavailableTracks([]);
       setUnavailableLibraryMatches([]);
-      setFolderPlans([]);
-      setIsFolderPlanSectionExpanded(false);
-      setShowAllFolderPlans(false);
       setLibraryMatches([]);
       setMusicLibraryPlaylistMessage(null);
       setMusicLibraryPlaylistSkipped([]);
@@ -2438,9 +2483,6 @@ export default function Home() {
       setTracks([]);
       setUnavailableTracks([]);
       setUnavailableLibraryMatches([]);
-      setFolderPlans([]);
-      setIsFolderPlanSectionExpanded(false);
-      setShowAllFolderPlans(false);
       setLibraryMatches([]);
 
       try {
@@ -2455,7 +2497,6 @@ export default function Home() {
           setUnavailableLibraryMatches(
             response.unavailableLibraryMatches ?? []
           );
-          setFolderPlans(response.folderPlans);
           setLibraryMatches(response.libraryMatches);
           setSelectedMetadataBackup(response.metadataBackup ?? null);
           if (response.metadataBackup) {
@@ -2596,6 +2637,13 @@ export default function Home() {
     musicServerScan?.message ??
     musicLibraryStatus?.server.message ??
     "Checking Navidrome scan status";
+  const isBackupWorkflowPinnedOpen =
+    isSearchingProvider ||
+    isDownloadingProvider ||
+    isPreviewingBulkProvider ||
+    isDownloadingBulkProvider;
+  const isBackupWorkflowOpen =
+    isBackupWorkflowExpanded || isBackupWorkflowPinnedOpen;
   const musicServerScanDetailRows = musicServerScan
     ? musicServerScanDetails(musicServerScan)
     : [];
@@ -2652,29 +2700,6 @@ export default function Home() {
   const missingBackupCount = hasUsableLibraryIndex
     ? missingBackupTracks.length
     : 0;
-  const folderPlanSummaries = useMemo(
-    () =>
-      summarizeFolderPlans(
-        folderPlans,
-        tracks,
-        libraryMatchesByPosition,
-        hasUsableLibraryIndex
-      ),
-    [folderPlans, hasUsableLibraryIndex, libraryMatchesByPosition, tracks]
-  );
-  const allFolderPlansOrganized =
-    folderPlanSummaries.length > 0 &&
-    folderPlanSummaries.every((plan) => plan.status === "ready");
-  const folderPlansNeedingAttention = folderPlanSummaries.filter(
-    (plan) => plan.status !== "ready"
-  ).length;
-  const visibleFolderPlans = showAllFolderPlans
-    ? folderPlanSummaries
-    : folderPlanSummaries.slice(0, folderPlanPreviewLimit);
-  const hiddenFolderPlanCount = Math.max(
-    0,
-    folderPlanSummaries.length - visibleFolderPlans.length
-  );
   const backupCoverageLabel = tracks.length
     ? hasUsableLibraryIndex
       ? `${Math.round((indexedTrackCount / tracks.length) * 100)}%`
@@ -3518,27 +3543,7 @@ export default function Home() {
         </div>
 
         <div className="topbar-actions">
-          {isConnected && session?.user ? (
-            <div className="user-chip">
-              {session.user.imageUrl ? (
-                <img
-                  alt=""
-                  className="user-avatar"
-                  src={session.user.imageUrl}
-                />
-              ) : (
-                <span className="user-avatar">{userInitial}</span>
-              )}
-              <span>{session.user.displayName}</span>
-            </div>
-          ) : null}
-
-          {isConnected ? (
-            <a className="icon-command" href="/api/auth/logout" title="Disconnect">
-              <LogOut size={18} />
-              Spotify
-            </a>
-          ) : (
+          {isConnected ? null : (
             <a
               className={`command green ${
                 spotifyConnectDisabled ? "disabled" : ""
@@ -3558,38 +3563,72 @@ export default function Home() {
           )}
 
           <a
-            className="icon-command"
+            aria-label="Backups"
+            className="icon-command topbar-icon"
             href="/backups"
             title="Playlist backup history"
           >
             <History size={18} />
-            Backups
           </a>
 
-          <a className="icon-command" href="/settings" title="Settings">
+          <a
+            aria-label="Settings"
+            className="icon-command topbar-icon"
+            href="/settings"
+            title="Settings"
+          >
             <Settings size={18} />
-            Settings
           </a>
 
-          <a className="icon-command" href="/help" title="How TrackKeep works">
+          <a
+            aria-label="Help"
+            className="icon-command topbar-icon"
+            href="/help"
+            title="How TrackKeep works"
+          >
             <CircleHelp size={18} />
-            Help
           </a>
 
-          {externalAuthEnabled ? (
-            <span
-              className="user-chip"
-              title="App sign-out is managed by the external auth provider"
-            >
-              <ShieldCheck size={18} />
-              External auth
-            </span>
-          ) : (
-            <a className="icon-command" href="/api/app-auth/logout" title="Sign out">
-              <LogOut size={18} />
-              Sign out
-            </a>
-          )}
+          <details className="account-menu">
+            <summary className="user-chip" title="Account">
+              {isConnected && session?.user?.imageUrl ? (
+                <img
+                  alt=""
+                  className="user-avatar"
+                  src={session.user.imageUrl}
+                />
+              ) : isConnected && session?.user ? (
+                <span className="user-avatar">{userInitial}</span>
+              ) : (
+                <UserRound size={18} />
+              )}
+              <span>
+                {isConnected && session?.user
+                  ? session.user.displayName
+                  : "Account"}
+              </span>
+              <ChevronDown className="account-menu-caret" size={16} />
+            </summary>
+            <div className="account-menu-list">
+              {isConnected ? (
+                <a href="/api/auth/logout" title="Disconnect Spotify">
+                  <LogOut size={16} />
+                  Disconnect Spotify
+                </a>
+              ) : null}
+              {externalAuthEnabled ? (
+                <span title="App sign-out is managed by the external auth provider">
+                  <ShieldCheck size={16} />
+                  External auth
+                </span>
+              ) : (
+                <a href="/api/app-auth/logout" title="Sign out">
+                  <LogOut size={16} />
+                  Sign out
+                </a>
+              )}
+            </div>
+          </details>
         </div>
       </header>
 
@@ -3831,7 +3870,11 @@ export default function Home() {
                       onClick={() => selectPlaylist(playlist.id)}
                       title={
                         playlistReadable
-                          ? undefined
+                          ? playlistButtonTitle(
+                              playlist.name,
+                              backupStatus?.unavailableTrackCount ?? 0,
+                              metadataBackup?.exportedAt
+                            )
                           : "Spotify only exposes tracks for owned or collaborative playlists"
                       }
                       type="button"
@@ -3883,27 +3926,6 @@ export default function Home() {
                             Backed up
                           </span>
                         ) : null}
-                        {playlistReadable &&
-                        (backupStatus?.unavailableTrackCount ?? 0) > 0 ? (
-                          <span
-                            className="playlist-unavailable-badge playlist-unavailable-status-badge"
-                            title="Excluded from backup and organization status because Spotify reports these tracks as unavailable"
-                          >
-                            {numberFormatter.format(
-                              backupStatus?.unavailableTrackCount ?? 0
-                            )} unavailable
-                          </span>
-                        ) : null}
-                        {metadataBackup ? (
-                          <span
-                            className="playlist-saved-badge"
-                            title={`Metadata saved ${formatShortDate(
-                              metadataBackup.exportedAt
-                            )}`}
-                          >
-                            DB saved
-                          </span>
-                        ) : null}
                       </span>
                     </button>
                   );
@@ -3946,12 +3968,41 @@ export default function Home() {
                 <Download size={20} />
                 <div>
                   <h2>{activeSource?.name ?? `Select a ${sourceKindLabel(sourceKind)}`}</h2>
-                  <p className="muted">{activeSource?.subtitle ?? "Ready"}</p>
+                  <p className="muted">
+                    {activeSource?.subtitle ?? "Ready"}
+                    {selectedMetadataBackup
+                      ? ` · metadata saved ${formatShortDate(
+                          selectedMetadataBackup.exportedAt
+                        )}`
+                      : ""}
+                  </p>
                 </div>
               </div>
               <div className="detail-actions">
                 {sourceKind === "playlist" ? (
                   <>
+                    <details className="sync-options">
+                      <summary
+                        className="icon-command"
+                        title="Sync target, mode and Auto sync"
+                      >
+                        <span className="sync-options-summary">
+                          {playlistSyncTargetLabel(
+                            musicLibraryPlaylistSyncTarget
+                          )}
+                          {" · "}
+                          {musicLibraryPlaylistSyncModeLabel(
+                            musicLibraryPlaylistSyncMode
+                          )}
+                          {playlistAutoSyncTargets[
+                            musicLibraryPlaylistSyncTarget
+                          ]
+                            ? " · Auto"
+                            : ""}
+                        </span>
+                        <ChevronDown size={16} />
+                      </summary>
+                      <div className="sync-options-menu">
                     <label className="sync-mode-control">
                       <span className="stat-label">Target</span>
                       <select
@@ -4030,6 +4081,8 @@ export default function Home() {
                           : "Auto sync"}
                       </span>
                     </label>
+                      </div>
+                    </details>
                     <button
                       className={`command secondary ${
                         canCreateMusicLibraryPlaylist ? "" : "disabled"
@@ -4080,28 +4133,9 @@ export default function Home() {
             <div className="detail-body">
               <div className="summary-strip">
                 <span>
-                  <span className="stat-label">Spotify Source</span>
-                  <span className="stat-value">
-                    {numberFormatter.format(
-                      activeSource?.tracksTotal ??
-                        (sourceKind === "playlist" ? totalTracks : 0)
-                    )}
-                  </span>
-                </span>
-                <span>
                   <span className="stat-label">{selectedTracksLabel}</span>
                   <span className="stat-value">
                     {numberFormatter.format(tracks.length)}
-                  </span>
-                </span>
-                <span>
-                  <span className="stat-label">Metadata DB</span>
-                  <span className="stat-value metadata-stat">
-                    {selectedMetadataBackup
-                      ? formatShortDate(selectedMetadataBackup.exportedAt)
-                      : sourceKind === "playlist"
-                        ? "Saving"
-                        : "N/A"}
                   </span>
                 </span>
                 <span>
@@ -4124,145 +4158,60 @@ export default function Home() {
                 </span>
               </div>
 
-              {folderPlanSummaries.length && !allFolderPlansOrganized ? (
-                <div className="folder-plan-section">
-                  <button
-                    aria-controls="album-organization-targets"
-                    aria-expanded={isFolderPlanSectionExpanded}
-                    className="folder-plan-disclosure"
-                    onClick={() =>
-                      setIsFolderPlanSectionExpanded((current) => !current)
-                    }
-                    type="button"
-                  >
-                    <span className="folder-plan-heading-copy">
-                      <span className="stat-label">
-                        Album organization targets
-                      </span>
-                      <span className="folder-plan-description">
-                        Existing backups, files to organize, and download
-                        destinations by Navidrome album folder.
-                      </span>
-                    </span>
-                    <span className="folder-plan-disclosure-state">
-                      {folderPlansNeedingAttention === 1
-                        ? "1 target needs attention"
-                        : `${numberFormatter.format(
-                            folderPlansNeedingAttention
-                          )} targets need attention`}
-                      {isFolderPlanSectionExpanded ? (
-                        <ChevronUp size={18} />
-                      ) : (
-                        <ChevronDown size={18} />
-                      )}
-                    </span>
-                  </button>
-                  <div
-                    hidden={!isFolderPlanSectionExpanded}
-                    id="album-organization-targets"
-                  >
-                    <div className="folder-plan-list">
-                      {visibleFolderPlans.map((plan) => (
-                        <div
-                          className={`folder-plan ${plan.status}`}
-                          key={plan.key}
-                        >
-                          <HardDrive size={18} />
-                          <span>
-                            <span className="folder-plan-name">
-                              {plan.folderName}
-                            </span>
-                            <span className="folder-plan-path">
-                              {plan.absolutePath ?? plan.relativePath}
-                            </span>
-                          </span>
-                          <span className="folder-plan-state">
-                            {plan.status === "organize" ? (
-                              <button
-                                className={`folder-plan-status ${plan.status}`}
-                                disabled={isAnyOrganizationRunning}
-                                onClick={() =>
-                                  void organizeLibraryMatches(
-                                    plan.organizeTrackPositions
-                                  )
-                                }
-                                title={`Organize files into ${plan.relativePath}`}
-                                type="button"
-                              >
-                                {plan.organizeTrackPositions.some((position) =>
-                                  organizingTrackPositionSet.has(position)
-                                ) ? (
-                                  <Loader2 className="spin" size={14} />
-                                ) : (
-                                  renderFolderPlanStatusIcon(plan.status)
-                                )}
-                                {plan.organizeTrackPositions.some((position) =>
-                                  organizingTrackPositionSet.has(position)
-                                )
-                                  ? "Organizing"
-                                  : plan.statusLabel}
-                              </button>
-                            ) : (
-                              <span
-                                className={`folder-plan-status ${plan.status}`}
-                              >
-                                {renderFolderPlanStatusIcon(plan.status)}
-                                {plan.statusLabel}
-                              </span>
-                            )}
-                            <span className="folder-plan-count">
-                              {plan.countLabel}
-                            </span>
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    {folderPlanSummaries.length > folderPlanPreviewLimit ? (
-                      <button
-                        className="folder-plan-toggle"
-                        onClick={() =>
-                          setShowAllFolderPlans((current) => !current)
-                        }
-                        type="button"
-                      >
-                        {showAllFolderPlans ? (
-                          <ChevronUp size={16} />
-                        ) : (
-                          <ChevronDown size={16} />
-                        )}
-                        {showAllFolderPlans
-                          ? "Show fewer destinations"
-                          : `Show ${numberFormatter.format(
-                              hiddenFolderPlanCount
-                            )} more destinations`}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
-
               {!isLoadingTracks && activeSource ? (
                 <div
                   aria-label="Missing backup actions"
-                  className="provider-download backup-workflow"
+                  className={`provider-download backup-workflow ${
+                    isBackupWorkflowOpen ? "expanded" : "collapsed"
+                  }`}
                   ref={missingBackupActionsRef}
                   tabIndex={-1}
                 >
-                  <div className="backup-workflow-header">
-                    <div>
+                  <button
+                    aria-controls="missing-backup-actions-body"
+                    aria-expanded={isBackupWorkflowOpen}
+                    className="backup-workflow-header"
+                    onClick={() =>
+                      setIsBackupWorkflowExpanded((current) => !current)
+                    }
+                    type="button"
+                  >
+                    <span className="backup-workflow-heading">
                       <span className="stat-label">Missing backup actions</span>
-                      <h3>Back up tracks that are not in Navidrome</h3>
+                      <h3>
+                        {!hasUsableLibraryIndex
+                          ? "Back up tracks that are not in Navidrome"
+                          : missingBackupCount === 0
+                            ? "Every available track is in Navidrome"
+                            : missingBackupCount === 1
+                              ? "1 track isn\u2019t in Navidrome yet"
+                              : `${numberFormatter.format(
+                                  missingBackupCount
+                                )} tracks aren\u2019t in Navidrome yet`}
+                      </h3>
                       <p>
                         The track table below shows coverage. These controls only
                         target tracks that are still missing from the library index.
                       </p>
-                    </div>
+                    </span>
                     <span className="backup-workflow-count">
                       {hasUsableLibraryIndex
-                        ? `${numberFormatter.format(missingBackupCount)} missing`
+                        ? isBackupWorkflowOpen
+                          ? `${numberFormatter.format(missingBackupCount)} missing`
+                          : "Back up missing"
                         : "Run Index"}
+                      {isBackupWorkflowOpen ? (
+                        <ChevronUp size={16} />
+                      ) : (
+                        <ChevronDown size={16} />
+                      )}
                     </span>
-                  </div>
+                  </button>
+                  <div
+                    className="backup-workflow-body"
+                    hidden={!isBackupWorkflowOpen}
+                    id="missing-backup-actions-body"
+                  >
                   {unresolvedSpotifyLocalTracks.length ? (
                     <div
                       className="provider-warning backup-workflow-warning"
@@ -5153,7 +5102,23 @@ export default function Home() {
                       </>
                     ) : null}
                   </section>
+                  </div>
                 </div>
+              ) : null}
+
+              {sourceKind === "playlist" && selectedPlaylistId ? (
+                <PlaylistSortPanel
+                  canSort={canSortSelectedPlaylist}
+                  disabledReason={
+                    isLoadingTracks
+                      ? "Wait for the playlist to finish loading"
+                      : "Spotify only lets you reorder playlists you own or collaborate on"
+                  }
+                  key={selectedPlaylistId}
+                  onSorted={handlePlaylistSorted}
+                  playlistId={selectedPlaylistId}
+                  tracks={sortableSelectedPlaylistTracks}
+                />
               ) : null}
 
               {isLoadingTracks ? (
@@ -5369,17 +5334,117 @@ export default function Home() {
             </div>
           </section>
 
-          <aside className="panel ops-panel">
-            <div className="panel-header">
-              <div className="panel-title">
-                <HardDrive size={20} />
-                <div>
-                  <h2>Backup Sources</h2>
-                  <p className="muted">Spotify to local backup path</p>
-                </div>
+          <aside
+            className={`panel ops-panel ${
+              isOpsPanelExpanded ? "expanded" : "collapsed"
+            }`}
+          >
+            <div className="ops-summary">
+              <ul aria-label="Backup sources status" className="ops-summary-list">
+                <li title={musicServerStatusLabel ?? musicServerScanLabel}>
+                  <span
+                    className={`ops-dot ${
+                      musicServerScanRunning
+                        ? "busy"
+                        : musicServerApiReady
+                          ? "ok"
+                          : "warn"
+                    }`}
+                  />
+                  <strong>Navidrome</strong>
+                  <span>
+                    {musicServerScanRunning
+                      ? "scanning"
+                      : musicServerApiReady
+                        ? "ready"
+                        : "needs attention"}
+                  </span>
+                </li>
+                <li title={libraryIndexLabel}>
+                  <span
+                    className={`ops-dot ${
+                      isScanningLibrary
+                        ? "busy"
+                        : libraryIndex?.trackCount && !libraryIndex.stale
+                          ? "ok"
+                          : "warn"
+                    }`}
+                  />
+                  <strong>Library index</strong>
+                  <span>
+                    {isScanningLibrary
+                      ? "indexing"
+                      : libraryIndex
+                        ? `${numberFormatter.format(libraryIndex.trackCount)} tracks${
+                            libraryIndex.generatedAt
+                              ? ` · ${formatShortDate(libraryIndex.generatedAt)}`
+                              : ""
+                          }`
+                        : "checking"}
+                  </span>
+                </li>
+                <li title={musicLibraryStatusLabel}>
+                  <span
+                    className={`ops-dot ${musicLibraryReady ? "ok" : "warn"}`}
+                  />
+                  <strong>Folder</strong>
+                  <span>{musicLibraryReady ? "ready" : "needs attention"}</span>
+                </li>
+                {plexSettings?.enabled ? (
+                  <li title={plexSettings.status.message}>
+                    <span
+                      className={`ops-dot ${
+                        plexSettings.status.state === "ready" ? "ok" : "warn"
+                      }`}
+                    />
+                    <strong>Plex</strong>
+                    <span>
+                      {plexSettings.status.state === "ready"
+                        ? "ready"
+                        : "needs attention"}
+                    </span>
+                  </li>
+                ) : null}
+              </ul>
+              <div className="ops-summary-actions">
+                <button
+                  className="icon-command"
+                  disabled={musicServerScanControlsDisabled}
+                  onClick={() => void startMusicServerScanAction("quick")}
+                  title="Start quick Navidrome scan"
+                  type="button"
+                >
+                  <RefreshCw
+                    className={
+                      musicServerScanBusy === "quick" || musicServerScanRunning
+                        ? "spin"
+                        : undefined
+                    }
+                    size={16}
+                  />
+                  Scan
+                </button>
+                <button
+                  aria-controls="backup-sources-details"
+                  aria-expanded={isOpsPanelExpanded}
+                  className="icon-command"
+                  onClick={() => setIsOpsPanelExpanded((current) => !current)}
+                  type="button"
+                >
+                  Details
+                  {isOpsPanelExpanded ? (
+                    <ChevronUp size={16} />
+                  ) : (
+                    <ChevronDown size={16} />
+                  )}
+                </button>
               </div>
             </div>
-            <div className="ops-body">
+            <div
+              className="ops-body"
+              hidden={!isOpsPanelExpanded}
+              id="backup-sources-details"
+            >
               <div className="ops-column ops-scan-column">
                 <div className="provider-row with-action index-row navidrome-scan-row">
                 <span
@@ -6198,6 +6263,34 @@ function playlistSyncTargetLabel(target: MusicLibraryPlaylistSyncTarget) {
   return target === "plex" ? "Plex" : "Navidrome";
 }
 
+function playlistButtonTitle(
+  name: string,
+  unavailableTrackCount: number,
+  metadataExportedAt?: string
+) {
+  const details = [name];
+
+  if (unavailableTrackCount > 0) {
+    details.push(
+      `${numberFormatter.format(unavailableTrackCount)} unavailable on Spotify`
+    );
+  }
+
+  if (metadataExportedAt) {
+    details.push(`Metadata saved ${formatShortDate(metadataExportedAt)}`);
+  }
+
+  return details.join(" · ");
+}
+
+function musicLibraryPlaylistSyncModeLabel(mode: MusicLibraryPlaylistSyncMode) {
+  if (mode === "append") {
+    return "Append";
+  }
+
+  return mode === "fullsync" ? "Full sync" : "Replace";
+}
+
 function playlistAutoSyncStorageKey(
   playlistId: string,
   target: MusicLibraryPlaylistSyncTarget
@@ -6649,186 +6742,6 @@ function sourceKindLabel(sourceKind: SourceKind) {
   }
 
   return "User playlist";
-}
-
-function renderFolderPlanStatusIcon(status: FolderPlanDisplayStatus) {
-  if (status === "ready") {
-    return <CheckCircle2 size={14} />;
-  }
-
-  if (status === "organize") {
-    return <RotateCcw size={14} />;
-  }
-
-  if (status === "scan") {
-    return <Clock3 size={14} />;
-  }
-
-  return <Download size={14} />;
-}
-
-function summarizeFolderPlans(
-  folderPlans: FolderPlan[],
-  tracks: BackupTrack[],
-  libraryMatchesByPosition: Map<number, LibraryMatch>,
-  hasUsableLibraryIndex: boolean
-) {
-  const tracksByAlbumKey = new Map<string, BackupTrack[]>();
-
-  for (const track of tracks) {
-    const key = folderPlanAlbumKey(track);
-    const albumTracks = tracksByAlbumKey.get(key) ?? [];
-
-    albumTracks.push(track);
-    tracksByAlbumKey.set(key, albumTracks);
-  }
-
-  return folderPlans.map((plan) => {
-    const albumTracks = tracksByAlbumKey.get(plan.key) ?? [];
-    const planTrackCount = albumTracks.length || plan.trackCount;
-    const matchedTracks = albumTracks
-      .map((track) => libraryMatchesByPosition.get(track.position))
-      .filter((match): match is LibraryMatch => Boolean(match?.exists));
-    const backedUpCount = hasUsableLibraryIndex ? matchedTracks.length : 0;
-    const organizeCount = hasUsableLibraryIndex
-      ? matchedTracks.filter((match) => match.needsMove).length
-      : 0;
-    const organizeTrackPositions = hasUsableLibraryIndex
-      ? matchedTracks
-          .filter((match) => match.needsMove)
-          .map((match) => match.trackPosition)
-      : [];
-    const missingCount = hasUsableLibraryIndex
-      ? Math.max(0, planTrackCount - backedUpCount)
-      : 0;
-    const { status, statusLabel } = folderPlanStatus(
-      plan,
-      backedUpCount,
-      missingCount,
-      organizeCount,
-      hasUsableLibraryIndex
-    );
-
-    return {
-      ...plan,
-      backedUpCount,
-      countLabel: folderPlanCountLabel(
-        planTrackCount,
-        backedUpCount,
-        missingCount,
-        organizeCount,
-        hasUsableLibraryIndex
-      ),
-      missingCount,
-      organizeCount,
-      organizeTrackPositions,
-      status,
-      statusLabel
-    } satisfies FolderPlanSummary;
-  });
-}
-
-function folderPlanStatus(
-  plan: FolderPlan,
-  backedUpCount: number,
-  missingCount: number,
-  organizeCount: number,
-  hasUsableLibraryIndex: boolean
-): {
-  status: FolderPlanDisplayStatus;
-  statusLabel: string;
-} {
-  if (!hasUsableLibraryIndex) {
-    return {
-      status: "scan",
-      statusLabel: "Index needed"
-    };
-  }
-
-  if (organizeCount) {
-    return {
-      status: "organize",
-      statusLabel: "Organize"
-    };
-  }
-
-  if (backedUpCount && missingCount) {
-    return {
-      status: "partial",
-      statusLabel: "Partly backed up"
-    };
-  }
-
-  if (backedUpCount) {
-    return {
-      status: "ready",
-      statusLabel: "Organized"
-    };
-  }
-
-  if (plan.logged) {
-    return {
-      status: "folder-ready",
-      statusLabel: "Folder ready"
-    };
-  }
-
-  return {
-    status: "download",
-    statusLabel: "Download target"
-  };
-}
-
-function folderPlanCountLabel(
-  trackCount: number,
-  backedUpCount: number,
-  missingCount: number,
-  organizeCount: number,
-  hasUsableLibraryIndex: boolean
-) {
-  if (!hasUsableLibraryIndex) {
-    return trackCountLabel(trackCount);
-  }
-
-  const parts: string[] = [];
-
-  if (backedUpCount) {
-    parts.push(`${numberFormatter.format(backedUpCount)} backed up`);
-  }
-
-  if (organizeCount) {
-    parts.push(`${numberFormatter.format(organizeCount)} to organize`);
-  }
-
-  if (missingCount) {
-    parts.push(`${numberFormatter.format(missingCount)} missing`);
-  }
-
-  return parts.length ? parts.join(", ") : trackCountLabel(trackCount);
-}
-
-function trackCountLabel(trackCount: number) {
-  return `${numberFormatter.format(trackCount)} ${
-    trackCount === 1 ? "track" : "tracks"
-  }`;
-}
-
-function folderPlanAlbumKey(track: BackupTrack) {
-  if (track.albumId) {
-    return `spotify:album:${track.albumId}`;
-  }
-
-  return `spotify:album-name:${stableFolderSlug(
-    `${track.albumArtist || "Unknown Artist"}-${track.album || "Unknown Album"}`
-  )}`;
-}
-
-function stableFolderSlug(value: string) {
-  return value
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
 }
 
 function providerDisplayName(providerId: string) {

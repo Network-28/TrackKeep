@@ -236,8 +236,27 @@ export const SPOTIFY_SCOPES = [
   "user-read-private",
   "playlist-read-private",
   "playlist-read-collaborative",
+  "playlist-modify-public",
+  "playlist-modify-private",
   "user-library-read"
 ];
+
+// Sorting writes the new order back to Spotify, which older sessions were
+// never granted.
+export const SPOTIFY_PLAYLIST_MODIFY_SCOPES = [
+  "playlist-modify-public",
+  "playlist-modify-private"
+];
+
+export function spotifyTokenCanModifyPlaylists(tokenSet: SpotifyTokenSet) {
+  if (!tokenSet.scope) {
+    return false;
+  }
+
+  const granted = new Set(tokenSet.scope.split(/\s+/));
+
+  return SPOTIFY_PLAYLIST_MODIFY_SCOPES.every((scope) => granted.has(scope));
+}
 
 export const unresolvedSpotifyLocalTrackMessage =
   "Spotify returned this playlist row as a local file instead of a catalog track. Remove and re-add the Spotify catalog track before backing it up.";
@@ -394,7 +413,49 @@ export async function getUserPlaylists(tokenSet: SpotifyTokenSet) {
   return hydratedPlaylists.map(mapPlaylist).filter((playlist) => playlist.id);
 }
 
+// Liked Songs are not a playlist in Spotify's Web API: /me/playlists leaves them out and
+// they are read from /me/tracks instead. TrackKeep shows them as a playlist of the connected
+// user with this id, which no Spotify playlist id (22 base62 characters) can be.
+export const LIKED_SONGS_PLAYLIST_ID = "liked";
+
+export function isLikedSongsPlaylistId(playlistId: string) {
+  return playlistId === LIKED_SONGS_PLAYLIST_ID;
+}
+
+// The connected user's Liked Songs as a playlist summary. /me/tracks has no snapshot id, so
+// one is made of the count and the newest like: liking or unliking a song changes it.
+export async function getLikedSongsPlaylist(
+  tokenSet: SpotifyTokenSet,
+  user?: Pick<SpotifyUserProfile, "displayName" | "id">
+) {
+  const [page, owner] = await Promise.all([
+    spotifyFetch<SpotifyPaging<SpotifyPlaylistTrackItem>>(
+      tokenSet,
+      "/me/tracks?limit=1"
+    ),
+    user ?? getCurrentUser(tokenSet)
+  ]);
+  const total = typeof page.total === "number" ? page.total : 0;
+  const newestAddedAt = page.items?.[0]?.added_at ?? "";
+
+  return mapPlaylist({
+    collaborative: false,
+    description: "Songs you liked on Spotify",
+    external_urls: { spotify: "https://open.spotify.com/collection/tracks" },
+    id: LIKED_SONGS_PLAYLIST_ID,
+    items: { total },
+    name: "Liked Songs",
+    owner: { display_name: owner.displayName, id: owner.id },
+    public: false,
+    snapshot_id: `liked:${total}:${newestAddedAt}`
+  });
+}
+
 export async function getPlaylist(tokenSet: SpotifyTokenSet, playlistId: string) {
+  if (isLikedSongsPlaylistId(playlistId)) {
+    return getLikedSongsPlaylist(tokenSet);
+  }
+
   return mapPlaylist(await fetchPlaylistSummary(tokenSet, playlistId));
 }
 
@@ -407,11 +468,19 @@ export async function getPlaylistTracks(
   try {
     items = await getAllPages<SpotifyPlaylistTrackItem>(
       tokenSet,
-      `/playlists/${encodeURIComponent(
-        playlistId
-      )}/items?limit=50&market=${spotifyAvailabilityFallbackMarket}`
+      isLikedSongsPlaylistId(playlistId)
+        ? `/me/tracks?limit=50&market=${spotifyAvailabilityFallbackMarket}`
+        : `/playlists/${encodeURIComponent(
+            playlistId
+          )}/items?limit=50&market=${spotifyAvailabilityFallbackMarket}`
     );
   } catch (error) {
+    if (isSpotifyApiStatus(error, 403) && isLikedSongsPlaylistId(playlistId)) {
+      throw new Error(
+        "Spotify refused to share your Liked Songs. Disconnect and reconnect Spotify in TrackKeep so it can read your library."
+      );
+    }
+
     if (isSpotifyApiStatus(error, 403)) {
       throw new Error(
         "Spotify only exposes playlist tracks for playlists owned by or collaborated on by the connected Spotify user. Choose an owned or collaborative playlist, or copy this playlist into that user's account first."
@@ -481,6 +550,61 @@ export async function getPlaylistTracks(
       item.metadataWarning
     )
   );
+}
+
+// Reads the playlist exactly as Spotify stores it, one entry per position,
+// without the catalog lookups that replace local files. Sorting and reordering
+// need the real positions and URIs, and this keeps a large playlist to one
+// request per 50 items.
+export async function getPlaylistItemsForReorder(
+  tokenSet: SpotifyTokenSet,
+  playlistId: string
+) {
+  const items = await getAllPages<SpotifyPlaylistTrackItem>(
+    tokenSet,
+    `/playlists/${encodeURIComponent(
+      playlistId
+    )}/items?limit=50&market=${spotifyAvailabilityFallbackMarket}`
+  );
+
+  return items.map((item, index) => {
+    const rawTrack = item.item ?? item.track;
+
+    return mapTrackObject(
+      rawTrack ? { ...rawTrack, is_local: rawTrack.is_local ?? item.is_local } : null,
+      index,
+      item.added_at
+    );
+  });
+}
+
+// Moves a run of playlist items with Spotify's reorder call and returns the
+// playlist's new snapshot id. Positions refer to the playlist as it was at
+// `snapshotId`, before this move.
+export async function movePlaylistItems(
+  tokenSet: SpotifyTokenSet,
+  playlistId: string,
+  move: { insertBefore: number; rangeLength: number; rangeStart: number },
+  snapshotId?: string
+) {
+  const response = await spotifyFetch<{ snapshot_id?: string }>(
+    tokenSet,
+    `/playlists/${encodeURIComponent(playlistId)}/items`,
+    {
+      body: JSON.stringify({
+        insert_before: move.insertBefore,
+        range_length: move.rangeLength,
+        range_start: move.rangeStart,
+        ...(snapshotId ? { snapshot_id: snapshotId } : {})
+      }),
+      headers: {
+        "Content-Type": "application/json"
+      },
+      method: "PUT"
+    }
+  );
+
+  return response.snapshot_id ?? snapshotId;
 }
 
 async function resolveLocalPlaylistTracks(
@@ -1712,6 +1836,6 @@ class SpotifyApiError extends Error {
   }
 }
 
-function isSpotifyApiStatus(error: unknown, status: number) {
+export function isSpotifyApiStatus(error: unknown, status: number) {
   return error instanceof SpotifyApiError && error.status === status;
 }
