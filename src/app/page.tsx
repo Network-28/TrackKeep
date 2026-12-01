@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronUp,
   CircleAlert,
-  Clock3,
   Download,
   HardDrive,
   History,
@@ -148,24 +147,6 @@ type FolderPlan = {
   relativePath: string;
   trackCount: number;
   trackIds: string[];
-};
-
-type FolderPlanDisplayStatus =
-  | "download"
-  | "folder-ready"
-  | "organize"
-  | "partial"
-  | "ready"
-  | "scan";
-
-type FolderPlanSummary = FolderPlan & {
-  backedUpCount: number;
-  countLabel: string;
-  missingCount: number;
-  organizeCount: number;
-  organizeTrackPositions: number[];
-  status: FolderPlanDisplayStatus;
-  statusLabel: string;
 };
 
 type IndexedTrack = {
@@ -651,7 +632,6 @@ type BulkDownloadProgress = {
 
 const numberFormatter = new Intl.NumberFormat("en-US");
 const libraryOrganizeBatchSize = 10;
-const folderPlanPreviewLimit = 5;
 const providerSearchOrder = ["youtube", "jiosaavn"] as const;
 const singleTrackProviderSearchLimit = 8;
 const providerDownloadPollIntervalMs = 2500;
@@ -781,13 +761,9 @@ export default function Home() {
   const [unavailableLibraryMatches, setUnavailableLibraryMatches] = useState<
     LibraryMatch[]
   >([]);
-  const [folderPlans, setFolderPlans] = useState<FolderPlan[]>([]);
-  const [isFolderPlanSectionExpanded, setIsFolderPlanSectionExpanded] =
-    useState(false);
   const [isOpsPanelExpanded, setIsOpsPanelExpanded] = useState(false);
   const [isBackupWorkflowExpanded, setIsBackupWorkflowExpanded] =
     useState(false);
-  const [showAllFolderPlans, setShowAllFolderPlans] = useState(false);
   const [libraryIndex, setLibraryIndex] =
     useState<MusicLibraryIndexSummary | null>(null);
   const [libraryIndexScan, setLibraryIndexScan] =
@@ -2191,9 +2167,6 @@ export default function Home() {
       setTracks(response.tracks);
       setUnavailableTracks([]);
       setUnavailableLibraryMatches([]);
-      setFolderPlans(response.folderPlans);
-      setIsFolderPlanSectionExpanded(false);
-      setShowAllFolderPlans(false);
       setLibraryMatches(response.libraryMatches);
     } catch (error) {
       setRequestError(errorMessage(error));
@@ -2213,9 +2186,6 @@ export default function Home() {
     setTracks([]);
     setUnavailableTracks([]);
     setUnavailableLibraryMatches([]);
-    setFolderPlans([]);
-    setIsFolderPlanSectionExpanded(false);
-    setShowAllFolderPlans(false);
     setLibraryMatches([]);
     setSelectedPlaylist(null);
     setSelectedMetadataBackup(null);
@@ -2233,9 +2203,6 @@ export default function Home() {
         setTracks([]);
         setUnavailableTracks([]);
         setUnavailableLibraryMatches([]);
-        setFolderPlans([]);
-        setIsFolderPlanSectionExpanded(false);
-        setShowAllFolderPlans(false);
         setLibraryMatches([]);
         setSelectedMetadataBackup(null);
       }
@@ -2494,9 +2461,6 @@ export default function Home() {
       setTracks([]);
       setUnavailableTracks([]);
       setUnavailableLibraryMatches([]);
-      setFolderPlans([]);
-      setIsFolderPlanSectionExpanded(false);
-      setShowAllFolderPlans(false);
       setLibraryMatches([]);
       setMusicLibraryPlaylistMessage(null);
       setMusicLibraryPlaylistSkipped([]);
@@ -2519,9 +2483,6 @@ export default function Home() {
       setTracks([]);
       setUnavailableTracks([]);
       setUnavailableLibraryMatches([]);
-      setFolderPlans([]);
-      setIsFolderPlanSectionExpanded(false);
-      setShowAllFolderPlans(false);
       setLibraryMatches([]);
 
       try {
@@ -2536,7 +2497,6 @@ export default function Home() {
           setUnavailableLibraryMatches(
             response.unavailableLibraryMatches ?? []
           );
-          setFolderPlans(response.folderPlans);
           setLibraryMatches(response.libraryMatches);
           setSelectedMetadataBackup(response.metadataBackup ?? null);
           if (response.metadataBackup) {
@@ -2740,29 +2700,6 @@ export default function Home() {
   const missingBackupCount = hasUsableLibraryIndex
     ? missingBackupTracks.length
     : 0;
-  const folderPlanSummaries = useMemo(
-    () =>
-      summarizeFolderPlans(
-        folderPlans,
-        tracks,
-        libraryMatchesByPosition,
-        hasUsableLibraryIndex
-      ),
-    [folderPlans, hasUsableLibraryIndex, libraryMatchesByPosition, tracks]
-  );
-  const allFolderPlansOrganized =
-    folderPlanSummaries.length > 0 &&
-    folderPlanSummaries.every((plan) => plan.status === "ready");
-  const folderPlansNeedingAttention = folderPlanSummaries.filter(
-    (plan) => plan.status !== "ready"
-  ).length;
-  const visibleFolderPlans = showAllFolderPlans
-    ? folderPlanSummaries
-    : folderPlanSummaries.slice(0, folderPlanPreviewLimit);
-  const hiddenFolderPlanCount = Math.max(
-    0,
-    folderPlanSummaries.length - visibleFolderPlans.length
-  );
   const backupCoverageLabel = tracks.length
     ? hasUsableLibraryIndex
       ? `${Math.round((indexedTrackCount / tracks.length) * 100)}%`
@@ -4220,123 +4157,6 @@ export default function Home() {
                   </span>
                 </span>
               </div>
-
-              {folderPlanSummaries.length && !allFolderPlansOrganized ? (
-                <div className="folder-plan-section">
-                  <button
-                    aria-controls="album-organization-targets"
-                    aria-expanded={isFolderPlanSectionExpanded}
-                    className="folder-plan-disclosure"
-                    onClick={() =>
-                      setIsFolderPlanSectionExpanded((current) => !current)
-                    }
-                    type="button"
-                  >
-                    <span className="folder-plan-heading-copy">
-                      <span className="stat-label">
-                        Album organization targets
-                      </span>
-                      <span className="folder-plan-description">
-                        Existing backups, files to organize, and download
-                        destinations by Navidrome album folder.
-                      </span>
-                    </span>
-                    <span className="folder-plan-disclosure-state">
-                      {folderPlansNeedingAttention === 1
-                        ? "1 target needs attention"
-                        : `${numberFormatter.format(
-                            folderPlansNeedingAttention
-                          )} targets need attention`}
-                      {isFolderPlanSectionExpanded ? (
-                        <ChevronUp size={18} />
-                      ) : (
-                        <ChevronDown size={18} />
-                      )}
-                    </span>
-                  </button>
-                  <div
-                    hidden={!isFolderPlanSectionExpanded}
-                    id="album-organization-targets"
-                  >
-                    <div className="folder-plan-list">
-                      {visibleFolderPlans.map((plan) => (
-                        <div
-                          className={`folder-plan ${plan.status}`}
-                          key={plan.key}
-                        >
-                          <HardDrive size={18} />
-                          <span>
-                            <span className="folder-plan-name">
-                              {plan.folderName}
-                            </span>
-                            <span className="folder-plan-path">
-                              {plan.absolutePath ?? plan.relativePath}
-                            </span>
-                          </span>
-                          <span className="folder-plan-state">
-                            {plan.status === "organize" ? (
-                              <button
-                                className={`folder-plan-status ${plan.status}`}
-                                disabled={isAnyOrganizationRunning}
-                                onClick={() =>
-                                  void organizeLibraryMatches(
-                                    plan.organizeTrackPositions
-                                  )
-                                }
-                                title={`Organize files into ${plan.relativePath}`}
-                                type="button"
-                              >
-                                {plan.organizeTrackPositions.some((position) =>
-                                  organizingTrackPositionSet.has(position)
-                                ) ? (
-                                  <Loader2 className="spin" size={14} />
-                                ) : (
-                                  renderFolderPlanStatusIcon(plan.status)
-                                )}
-                                {plan.organizeTrackPositions.some((position) =>
-                                  organizingTrackPositionSet.has(position)
-                                )
-                                  ? "Organizing"
-                                  : plan.statusLabel}
-                              </button>
-                            ) : (
-                              <span
-                                className={`folder-plan-status ${plan.status}`}
-                              >
-                                {renderFolderPlanStatusIcon(plan.status)}
-                                {plan.statusLabel}
-                              </span>
-                            )}
-                            <span className="folder-plan-count">
-                              {plan.countLabel}
-                            </span>
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                    {folderPlanSummaries.length > folderPlanPreviewLimit ? (
-                      <button
-                        className="folder-plan-toggle"
-                        onClick={() =>
-                          setShowAllFolderPlans((current) => !current)
-                        }
-                        type="button"
-                      >
-                        {showAllFolderPlans ? (
-                          <ChevronUp size={16} />
-                        ) : (
-                          <ChevronDown size={16} />
-                        )}
-                        {showAllFolderPlans
-                          ? "Show fewer destinations"
-                          : `Show ${numberFormatter.format(
-                              hiddenFolderPlanCount
-                            )} more destinations`}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              ) : null}
 
               {!isLoadingTracks && activeSource ? (
                 <div
@@ -6922,186 +6742,6 @@ function sourceKindLabel(sourceKind: SourceKind) {
   }
 
   return "User playlist";
-}
-
-function renderFolderPlanStatusIcon(status: FolderPlanDisplayStatus) {
-  if (status === "ready") {
-    return <CheckCircle2 size={14} />;
-  }
-
-  if (status === "organize") {
-    return <RotateCcw size={14} />;
-  }
-
-  if (status === "scan") {
-    return <Clock3 size={14} />;
-  }
-
-  return <Download size={14} />;
-}
-
-function summarizeFolderPlans(
-  folderPlans: FolderPlan[],
-  tracks: BackupTrack[],
-  libraryMatchesByPosition: Map<number, LibraryMatch>,
-  hasUsableLibraryIndex: boolean
-) {
-  const tracksByAlbumKey = new Map<string, BackupTrack[]>();
-
-  for (const track of tracks) {
-    const key = folderPlanAlbumKey(track);
-    const albumTracks = tracksByAlbumKey.get(key) ?? [];
-
-    albumTracks.push(track);
-    tracksByAlbumKey.set(key, albumTracks);
-  }
-
-  return folderPlans.map((plan) => {
-    const albumTracks = tracksByAlbumKey.get(plan.key) ?? [];
-    const planTrackCount = albumTracks.length || plan.trackCount;
-    const matchedTracks = albumTracks
-      .map((track) => libraryMatchesByPosition.get(track.position))
-      .filter((match): match is LibraryMatch => Boolean(match?.exists));
-    const backedUpCount = hasUsableLibraryIndex ? matchedTracks.length : 0;
-    const organizeCount = hasUsableLibraryIndex
-      ? matchedTracks.filter((match) => match.needsMove).length
-      : 0;
-    const organizeTrackPositions = hasUsableLibraryIndex
-      ? matchedTracks
-          .filter((match) => match.needsMove)
-          .map((match) => match.trackPosition)
-      : [];
-    const missingCount = hasUsableLibraryIndex
-      ? Math.max(0, planTrackCount - backedUpCount)
-      : 0;
-    const { status, statusLabel } = folderPlanStatus(
-      plan,
-      backedUpCount,
-      missingCount,
-      organizeCount,
-      hasUsableLibraryIndex
-    );
-
-    return {
-      ...plan,
-      backedUpCount,
-      countLabel: folderPlanCountLabel(
-        planTrackCount,
-        backedUpCount,
-        missingCount,
-        organizeCount,
-        hasUsableLibraryIndex
-      ),
-      missingCount,
-      organizeCount,
-      organizeTrackPositions,
-      status,
-      statusLabel
-    } satisfies FolderPlanSummary;
-  });
-}
-
-function folderPlanStatus(
-  plan: FolderPlan,
-  backedUpCount: number,
-  missingCount: number,
-  organizeCount: number,
-  hasUsableLibraryIndex: boolean
-): {
-  status: FolderPlanDisplayStatus;
-  statusLabel: string;
-} {
-  if (!hasUsableLibraryIndex) {
-    return {
-      status: "scan",
-      statusLabel: "Index needed"
-    };
-  }
-
-  if (organizeCount) {
-    return {
-      status: "organize",
-      statusLabel: "Organize"
-    };
-  }
-
-  if (backedUpCount && missingCount) {
-    return {
-      status: "partial",
-      statusLabel: "Partly backed up"
-    };
-  }
-
-  if (backedUpCount) {
-    return {
-      status: "ready",
-      statusLabel: "Organized"
-    };
-  }
-
-  if (plan.logged) {
-    return {
-      status: "folder-ready",
-      statusLabel: "Folder ready"
-    };
-  }
-
-  return {
-    status: "download",
-    statusLabel: "Download target"
-  };
-}
-
-function folderPlanCountLabel(
-  trackCount: number,
-  backedUpCount: number,
-  missingCount: number,
-  organizeCount: number,
-  hasUsableLibraryIndex: boolean
-) {
-  if (!hasUsableLibraryIndex) {
-    return trackCountLabel(trackCount);
-  }
-
-  const parts: string[] = [];
-
-  if (backedUpCount) {
-    parts.push(`${numberFormatter.format(backedUpCount)} backed up`);
-  }
-
-  if (organizeCount) {
-    parts.push(`${numberFormatter.format(organizeCount)} to organize`);
-  }
-
-  if (missingCount) {
-    parts.push(`${numberFormatter.format(missingCount)} missing`);
-  }
-
-  return parts.length ? parts.join(", ") : trackCountLabel(trackCount);
-}
-
-function trackCountLabel(trackCount: number) {
-  return `${numberFormatter.format(trackCount)} ${
-    trackCount === 1 ? "track" : "tracks"
-  }`;
-}
-
-function folderPlanAlbumKey(track: BackupTrack) {
-  if (track.albumId) {
-    return `spotify:album:${track.albumId}`;
-  }
-
-  return `spotify:album-name:${stableFolderSlug(
-    `${track.albumArtist || "Unknown Artist"}-${track.album || "Unknown Album"}`
-  )}`;
-}
-
-function stableFolderSlug(value: string) {
-  return value
-    .normalize("NFKD")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
 }
 
 function providerDisplayName(providerId: string) {
