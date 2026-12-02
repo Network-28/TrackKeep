@@ -535,6 +535,17 @@ export default function HelpPage() {
               Navidrome or Plex → choose the sync mode → Sync library.
             </p>
           </div>
+
+          <div className="help-callout tip">
+            <CheckCircle2 size={20} />
+            <p>
+              <strong>Need the files themselves?</strong> Export zip, next to
+              Organize, downloads the playlist&apos;s library files as one zip in
+              playlist order, with an .m3u8 and a list of any missing tracks. It is
+              built while it downloads, so nothing is left on the server, and your
+              library files are never moved or deleted.
+            </p>
+          </div>
         </section>
 
         <section className="help-section" id="faq">
