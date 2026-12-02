@@ -54,6 +54,22 @@ type ZipPlan = {
   zip64End: boolean;
 };
 
+export type ZipStreamProgress = {
+  bytesWritten: number;
+  /** Entries whose data has been fully written. */
+  entriesWritten: number;
+  /** Index of the entry being written, or null once all entry data is out. */
+  currentEntryIndex: number | null;
+  totalBytes: number;
+};
+
+export type ZipStreamEvents = {
+  onProgress?: (progress: ZipStreamProgress) => void;
+  onComplete?: () => void;
+  onCancel?: () => void;
+  onError?: (error: unknown) => void;
+};
+
 export class ZipSourceChangedError extends Error {
   constructor(entryName: string) {
     super(`"${entryName}" changed size while it was being added to the archive.`);
@@ -71,9 +87,11 @@ export function zipArchiveSize(entries: ZipEntry[]) {
  * size it was planned with, the stream errors instead of producing a corrupt
  * archive.
  */
-export function createZipStream(entries: ZipEntry[]) {
+export function createZipStream(entries: ZipEntry[], events: ZipStreamEvents = {}) {
   const plan = planZip(entries);
-  const chunks = zipChunks(plan);
+  const position = { currentEntryIndex: null as number | null, entriesWritten: 0 };
+  const chunks = zipChunks(plan, position);
+  let bytesWritten = 0;
 
   const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
@@ -82,16 +100,26 @@ export function createZipStream(entries: ZipEntry[]) {
 
         if (next.done) {
           controller.close();
+          events.onComplete?.();
         } else {
           controller.enqueue(next.value);
+          bytesWritten += next.value.length;
+          events.onProgress?.({
+            bytesWritten,
+            currentEntryIndex: position.currentEntryIndex,
+            entriesWritten: position.entriesWritten,
+            totalBytes: plan.totalSize
+          });
         }
       } catch (error) {
         controller.error(error);
+        events.onError?.(error);
       }
     },
     async cancel() {
       // Closes any open file handle via the generator's finally block.
       await chunks.return(undefined);
+      events.onCancel?.();
     }
   });
 
@@ -172,10 +200,14 @@ function planZip(entries: ZipEntry[]): ZipPlan {
   };
 }
 
-async function* zipChunks(plan: ZipPlan): AsyncGenerator<Uint8Array> {
+async function* zipChunks(
+  plan: ZipPlan,
+  position: { currentEntryIndex: number | null; entriesWritten: number }
+): AsyncGenerator<Uint8Array> {
   const crcs: number[] = [];
 
-  for (const entry of plan.entries) {
+  for (const [index, entry] of plan.entries.entries()) {
+    position.currentEntryIndex = index;
     yield localHeader(entry);
 
     let crc = 0;
@@ -197,8 +229,11 @@ async function* zipChunks(plan: ZipPlan): AsyncGenerator<Uint8Array> {
     }
 
     crcs.push(crc);
+    position.entriesWritten = index + 1;
     yield dataDescriptor(entry, crc);
   }
+
+  position.currentEntryIndex = null;
 
   for (const [index, entry] of plan.entries.entries()) {
     yield centralHeader(entry, crcs[index]);

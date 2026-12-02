@@ -33,6 +33,15 @@ import {
   providerBulkMinimumMatchScore,
   SOURCE_PROVIDER_CATALOG
 } from "@/lib/providers/types";
+import {
+  createPlaylistExportId,
+  isPlaylistExportFinished,
+  playlistExportStartTimeoutMs,
+  PlaylistExportProgressCard,
+  type PlaylistExportProgressResponse,
+  type PlaylistExportState,
+  type PlaylistExportSummary
+} from "./playlist-export-progress";
 import { PlaylistSortPanel } from "./playlist-sort-panel";
 
 type UserProfile = {
@@ -351,13 +360,7 @@ type LibraryTrackBulkDeleteResponse = LibraryIndexResponse &
   };
 
 type PlaylistExportResponse = {
-  export: {
-    archiveName: string;
-    archiveSize: number;
-    fileCount: number;
-    missingCount: number;
-    trackCount: number;
-  };
+  export: PlaylistExportSummary;
 };
 
 type MusicLibraryPlaylistSyncResponse = {
@@ -886,9 +889,8 @@ export default function Home() {
     useState<string | null>(null);
   const [isPreparingPlaylistExport, setIsPreparingPlaylistExport] =
     useState(false);
-  const [playlistExportMessage, setPlaylistExportMessage] = useState<
-    string | null
-  >(null);
+  const [playlistExport, setPlaylistExport] =
+    useState<PlaylistExportState | null>(null);
   const [musicLibraryPlaylistSkipped, setMusicLibraryPlaylistSkipped] = useState<
     MusicLibraryPlaylistSyncResponse["musicLibraryPlaylist"]["skipped"]
   >([]);
@@ -1738,7 +1740,6 @@ export default function Home() {
     }
 
     setIsPreparingPlaylistExport(true);
-    setPlaylistExportMessage(null);
     setRequestError(null);
 
     const exportUrl = `/api/spotify/playlists/${encodeURIComponent(
@@ -1756,37 +1757,91 @@ export default function Home() {
         );
       }
 
+      const exportId = createPlaylistExportId();
+
+      setPlaylistExport({
+        ...summary,
+        id: exportId,
+        progress: null,
+        startedAt: Date.now()
+      });
+
       // Let the browser's own download manager fetch the zip, so large
-      // playlists stream straight to disk instead of into page memory.
+      // playlists stream straight to disk instead of into page memory. The
+      // page follows along by polling the export's progress.
       const link = document.createElement("a");
 
-      link.href = exportUrl;
+      link.href = `${exportUrl}?exportId=${exportId}`;
       link.download = summary.archiveName;
       document.body.appendChild(link);
       link.click();
       link.remove();
-
-      const missing = summary.missingCount
-        ? ` ${numberFormatter.format(
-            summary.missingCount
-          )} tracks aren't in the library and are listed in "Missing tracks.txt" inside the zip.`
-        : "";
-
-      setPlaylistExportMessage(
-        `Downloading "${summary.archiveName}" with ${numberFormatter.format(
-          summary.fileCount
-        )} of ${numberFormatter.format(
-          summary.trackCount
-        )} tracks (${formatByteSize(
-          summary.archiveSize
-        )}). The zip is built as it downloads, so nothing is left on the server and your library files are untouched.${missing}`
-      );
     } catch (error) {
       setRequestError(errorMessage(error));
     } finally {
       setIsPreparingPlaylistExport(false);
     }
   }, [selectedPlaylistId]);
+
+  const playlistExportId = playlistExport?.id ?? null;
+  const playlistExportActive = Boolean(
+    playlistExport && !isPlaylistExportFinished(playlistExport)
+  );
+
+  useEffect(() => {
+    if (!playlistExportId || !playlistExportActive) {
+      return;
+    }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function poll() {
+      try {
+        const response = await fetch(
+          `/api/playlist-exports/${playlistExportId}`,
+          { cache: "no-store" }
+        );
+
+        if (cancelled) {
+          return;
+        }
+
+        if (response.ok) {
+          const { progress } =
+            (await response.json()) as PlaylistExportProgressResponse;
+
+          setPlaylistExport((current) =>
+            current?.id === playlistExportId ? { ...current, progress } : current
+          );
+        } else if (response.status === 404) {
+          setPlaylistExport((current) =>
+            current?.id === playlistExportId &&
+            !current.progress &&
+            Date.now() - current.startedAt > playlistExportStartTimeoutMs
+              ? { ...current, notStarted: true }
+              : current
+          );
+        }
+      } catch {
+        // Keep polling; a dropped request shouldn't end the progress bar.
+      }
+
+      if (!cancelled) {
+        timer = setTimeout(() => void poll(), 1000);
+      }
+    }
+
+    timer = setTimeout(() => void poll(), 500);
+
+    return () => {
+      cancelled = true;
+
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
+  }, [playlistExportActive, playlistExportId]);
 
   const syncMusicLibraryPlaylistAutomatically = useCallback(
     async ({
@@ -2253,8 +2308,7 @@ export default function Home() {
     clearBackupWorkflowState();
     setRequestError(null);
     setMusicLibraryPlaylistMessage(null);
-    setPlaylistExportMessage(null);
-    setMusicLibraryPlaylistSkipped([]);
+        setMusicLibraryPlaylistSkipped([]);
     setResolvedSource(null);
     setTracks([]);
     setUnavailableTracks([]);
@@ -2269,8 +2323,7 @@ export default function Home() {
       if (playlistId !== selectedPlaylistId) {
         setLibraryOrganizeMessage(null);
         setMusicLibraryPlaylistMessage(null);
-        setPlaylistExportMessage(null);
-        setMusicLibraryPlaylistSkipped([]);
+                setMusicLibraryPlaylistSkipped([]);
         clearBackupWorkflowState();
         setRequestError(null);
         setSelectedPlaylist(null);
@@ -2541,8 +2594,7 @@ export default function Home() {
       setUnavailableLibraryMatches([]);
       setLibraryMatches([]);
       setMusicLibraryPlaylistMessage(null);
-      setPlaylistExportMessage(null);
-      setMusicLibraryPlaylistSkipped([]);
+            setMusicLibraryPlaylistSkipped([]);
       clearBackupWorkflowState();
       return;
     }
@@ -2832,6 +2884,7 @@ export default function Home() {
     musicLibraryReady &&
     !isLoadingTracks &&
     !isPreparingPlaylistExport &&
+    !playlistExportActive &&
     indexedTrackCount > 0;
   const organizingTrackPositionSet = new Set(organizingTrackPositions);
   const organizeIgnoreTrackPositionSet = new Set(organizeIgnoreTrackPositions);
@@ -3772,11 +3825,11 @@ export default function Home() {
         </div>
       ) : null}
 
-      {playlistExportMessage ? (
-        <div className="alert success">
-          <FolderDown size={18} />
-          <span>{playlistExportMessage}</span>
-        </div>
+      {playlistExport ? (
+        <PlaylistExportProgressCard
+          exportState={playlistExport}
+          onDismiss={() => setPlaylistExport(null)}
+        />
       ) : null}
 
       {musicLibraryPlaylistSkipped.length ? (
@@ -5990,19 +6043,6 @@ function redirectToLogin() {
   }
 
   window.location.href = params.size ? `/login?${params}` : "/login";
-}
-
-function formatByteSize(bytes: number) {
-  const units = ["bytes", "KB", "MB", "GB", "TB"];
-  let value = bytes;
-  let unit = 0;
-
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-
-  return `${value.toFixed(unit === 0 || value >= 100 ? 0 : 1)} ${units[unit]}`;
 }
 
 async function fetchJson<T>(url: string) {
