@@ -460,6 +460,9 @@ your music library as one zip, ready to copy to a flash drive or burn to a CD.
 - The zip is built while it downloads. Nothing is written to the server, so
   there's no archive to clean up afterwards, even if the download is cancelled.
   Your library files are only read, never moved or deleted.
+- A progress bar on the page shows how many tracks and how much data have been
+  sent, which track is being added, and whether the export finished, was
+  cancelled or failed. Your browser's own download list shows progress too.
 - Files are stored uncompressed (audio is already compressed), so the download
   size is shown up front and the browser can show real progress. Archives over
   4 GB use ZIP64, which Windows, macOS and Linux all open.

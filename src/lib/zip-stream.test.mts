@@ -173,3 +173,48 @@ test("cancelling the stream stops reading the source file", async (t) => {
   // The file is untouched and can be removed (no lingering handle on Windows).
   await rm(filePath);
 });
+
+test("reports progress, completion and cancellation", async () => {
+  const entries: ZipEntry[] = [
+    { name: "a", size: 3, source: { data: Buffer.from("abc"), kind: "buffer" } },
+    { name: "b", size: 2, source: { data: Buffer.from("de"), kind: "buffer" } }
+  ];
+  const events: string[] = [];
+  let last: { bytesWritten: number; entriesWritten: number } | null = null;
+  const { size, stream } = createZipStream(entries, {
+    onCancel: () => events.push("cancel"),
+    onComplete: () => events.push("complete"),
+    onProgress: (progress) => {
+      assert.equal(progress.totalBytes, size);
+      last = progress;
+    }
+  });
+
+  await collect(stream);
+  assert.deepEqual(events, ["complete"]);
+  assert.deepEqual(
+    { bytesWritten: last!.bytesWritten, entriesWritten: last!.entriesWritten },
+    { bytesWritten: size, entriesWritten: 2 }
+  );
+
+  const cancelEvents: string[] = [];
+  const second = createZipStream(entries, {
+    onCancel: () => cancelEvents.push("cancel"),
+    onComplete: () => cancelEvents.push("complete")
+  });
+  const reader = second.stream.getReader();
+  await reader.read();
+  await reader.cancel();
+  assert.deepEqual(cancelEvents, ["cancel"]);
+});
+
+test("reports a source error", async () => {
+  const errors: unknown[] = [];
+  const { stream } = createZipStream(
+    [{ name: "x", size: 9, source: { data: Buffer.from("short"), kind: "buffer" } }],
+    { onError: (error) => errors.push(error) }
+  );
+
+  await assert.rejects(collect(stream), ZipSourceChangedError);
+  assert.equal(errors.length, 1);
+});
