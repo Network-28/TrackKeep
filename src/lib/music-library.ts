@@ -1981,13 +1981,29 @@ export async function organizeMusicLibraryMatchedTracks(
   );
   const trackPositionFilter = normalizeTrackPositionFilter(options.trackPositions);
   const maxMoves = normalizeOrganizeMoveLimit(options.maxMoves);
-  const moveCandidates = matches.filter(
-    (match) =>
-      match.matchedTrack &&
-      match.needsMove &&
-      match.recommendedRelativePath &&
-      (!trackPositionFilter || trackPositionFilter.has(match.trackPosition))
-  );
+  const candidateSourceKeys = new Set<string>();
+  const moveCandidates = matches.filter((match) => {
+    if (
+      !match.matchedTrack ||
+      !match.needsMove ||
+      !match.recommendedRelativePath ||
+      (trackPositionFilter && !trackPositionFilter.has(match.trackPosition))
+    ) {
+      return false;
+    }
+
+    // A playlist can list the same Spotify track more than once, and every
+    // copy matches the same file. Organize that file once; a second pass would
+    // point ffmpeg at the old path after the first pass already moved it.
+    const sourceKey = normalizeRelativePathKey(match.matchedTrack.relativePath);
+
+    if (candidateSourceKeys.has(sourceKey)) {
+      return false;
+    }
+
+    candidateSourceKeys.add(sourceKey);
+    return true;
+  });
   const batchCandidates = moveCandidates.slice(0, maxMoves);
   const backupTracksByPosition = new Map(
     tracks.map((track) => [track.position, track] as const)

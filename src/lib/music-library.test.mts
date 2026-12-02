@@ -1265,6 +1265,63 @@ test("organize tags moved files and settings backfill restores managed tags", as
   });
 });
 
+test("organize moves a file once when a playlist lists the same track twice", async (t) => {
+  if (!(await hasCommand("ffmpeg")) || !(await hasCommand("ffprobe"))) {
+    t.skip("ffmpeg and ffprobe are required for organize tagging coverage.");
+    return;
+  }
+
+  await withDefaultOrganizeSettings(t, async () => {
+    const libraryPath = await mkdtemp(
+      path.join(tmpdir(), "spotifybu-library-")
+    );
+    const spotifyTrack = {
+      ...exampleTrack,
+      durationMs: 100,
+      id: "6rqhFgbbKwnb9MLmUQDhG6",
+      spotifyUri: "spotify:track:6rqhFgbbKwnb9MLmUQDhG6"
+    } satisfies BackupTrack;
+    const looseRelativePath =
+      "Example\u2010Artist/Example\u2010Artist - Opening.mp3";
+    const loosePath = path.join(libraryPath, ...looseRelativePath.split("/"));
+
+    t.after(async () => {
+      await rm(libraryPath, {
+        force: true,
+        recursive: true
+      });
+    });
+
+    await withEnvironment(t, { MUSIC_LIBRARY_PATH: libraryPath }, async () => {
+      await mkdir(path.dirname(loosePath), {
+        recursive: true
+      });
+      await writeSilentMp3(loosePath, [
+        "title=Opening",
+        "artist=Example Artist",
+        "album_artist=Example Artist",
+        "album=Example Record",
+        "track=1"
+      ]);
+      await scanMusicLibraryIndex();
+
+      const organizeResult = await organizeMusicLibraryMatchedTracks([
+        spotifyTrack,
+        {
+          ...spotifyTrack,
+          position: 2
+        }
+      ]);
+
+      assert.deepEqual(organizeResult.moveFailures, []);
+      assert.equal(organizeResult.movedCount, 1);
+      assert.equal(organizeResult.skippedCount, 0);
+      assert.equal(organizeResult.remainingMoveCount, 0);
+      await assert.rejects(stat(loosePath));
+    });
+  });
+});
+
 test("organize leaves a file in place when TrackKeep tagging fails", async (t) => {
   await withDefaultOrganizeSettings(t, async () => {
     const libraryPath = await mkdtemp(
