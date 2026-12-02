@@ -45,6 +45,7 @@ Current stable release: `1.13.0` —
   - [Step 3 — Install TrackKeep](#step-3--install-trackkeep)
   - [Step 4 — First run](#step-4--first-run)
 - [Sort playlists on Spotify](#sort-playlists-on-spotify)
+- [Export a playlist as a zip](#export-a-playlist-as-a-zip)
 - [Troubleshooting](#troubleshooting)
 - [What TrackKeep does (and doesn't)](#what-trackkeep-does-and-doesnt)
 - [Features](#features)
@@ -447,6 +448,25 @@ Limits:
 - Sorting by **popularity** isn't offered, because Spotify doesn't give apps
   like TrackKeep popularity figures for playlist tracks.
 
+## Export a playlist as a zip
+
+**Export zip** in a playlist's header downloads that playlist's audio files from
+your music library as one zip, ready to copy to a flash drive or burn to a CD.
+
+- Files are numbered in playlist order (`01 - Artist - Title.mp3`) and placed in a
+  folder named after the playlist, with an `.m3u8` playlist file alongside them.
+- Tracks that aren't in the library are left out and listed in
+  `Missing tracks.txt` inside the zip, so you can see what to back up first.
+- The zip is built while it downloads. Nothing is written to the server, so
+  there's no archive to clean up afterwards, even if the download is cancelled.
+  Your library files are only read, never moved or deleted.
+- Files are stored uncompressed (audio is already compressed), so the download
+  size is shown up front and the browser can show real progress. Archives over
+  4 GB use ZIP64, which Windows, macOS and Linux all open.
+
+The button needs the music library to be set up and at least one of the
+playlist's tracks to be in the library index.
+
 ## Troubleshooting
 
 | Problem | Likely cause and fix |
@@ -501,6 +521,7 @@ names remain supported as legacy fallbacks.
 - Settings page for changing the TrackKeep app username and password
 - Settings page with the canonical TrackKeep organize scheme
 - Playlist listing with private and collaborative playlist scopes
+- **Playlist zip export**: download a playlist's local audio files as one zip, in playlist order with an `.m3u8` and a list of missing tracks, for a flash drive or CD. Built while it downloads, so nothing is left on the server. See [Export a playlist as a zip](#export-a-playlist-as-a-zip)
 - Liked Songs listed first as a playlist, so it can be checked, backed up, downloaded and synced to Navidrome or Plex like any other playlist
 - Playlist rail badges for fully backed-up playlists and changed playlists with unbacked-up track counts
 - API-key-protected Homepage custom API widget statistics

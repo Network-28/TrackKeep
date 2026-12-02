@@ -6,6 +6,7 @@ import {
   ChevronUp,
   CircleAlert,
   Download,
+  FolderDown,
   HardDrive,
   History,
   CircleHelp,
@@ -348,6 +349,16 @@ type LibraryTrackBulkDeleteResponse = LibraryIndexResponse &
     }>;
     removedFromIndexCount: number;
   };
+
+type PlaylistExportResponse = {
+  export: {
+    archiveName: string;
+    archiveSize: number;
+    fileCount: number;
+    missingCount: number;
+    trackCount: number;
+  };
+};
 
 type MusicLibraryPlaylistSyncResponse = {
   musicLibraryPlaylist: {
@@ -873,6 +884,11 @@ export default function Home() {
   >([]);
   const [musicLibraryPlaylistMessage, setMusicLibraryPlaylistMessage] =
     useState<string | null>(null);
+  const [isPreparingPlaylistExport, setIsPreparingPlaylistExport] =
+    useState(false);
+  const [playlistExportMessage, setPlaylistExportMessage] = useState<
+    string | null
+  >(null);
   const [musicLibraryPlaylistSkipped, setMusicLibraryPlaylistSkipped] = useState<
     MusicLibraryPlaylistSyncResponse["musicLibraryPlaylist"]["skipped"]
   >([]);
@@ -1716,6 +1732,62 @@ export default function Home() {
     selectedPlaylistId
   ]);
 
+  const exportPlaylistFiles = useCallback(async () => {
+    if (!selectedPlaylistId) {
+      return;
+    }
+
+    setIsPreparingPlaylistExport(true);
+    setPlaylistExportMessage(null);
+    setRequestError(null);
+
+    const exportUrl = `/api/spotify/playlists/${encodeURIComponent(
+      selectedPlaylistId
+    )}/export`;
+
+    try {
+      const { export: summary } = await fetchJson<PlaylistExportResponse>(
+        `${exportUrl}?summary=1`
+      );
+
+      if (!summary.fileCount) {
+        throw new Error(
+          "None of this playlist's tracks are in the music library yet, so there is nothing to export."
+        );
+      }
+
+      // Let the browser's own download manager fetch the zip, so large
+      // playlists stream straight to disk instead of into page memory.
+      const link = document.createElement("a");
+
+      link.href = exportUrl;
+      link.download = summary.archiveName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      const missing = summary.missingCount
+        ? ` ${numberFormatter.format(
+            summary.missingCount
+          )} tracks aren't in the library and are listed in "Missing tracks.txt" inside the zip.`
+        : "";
+
+      setPlaylistExportMessage(
+        `Downloading "${summary.archiveName}" with ${numberFormatter.format(
+          summary.fileCount
+        )} of ${numberFormatter.format(
+          summary.trackCount
+        )} tracks (${formatByteSize(
+          summary.archiveSize
+        )}). The zip is built as it downloads, so nothing is left on the server and your library files are untouched.${missing}`
+      );
+    } catch (error) {
+      setRequestError(errorMessage(error));
+    } finally {
+      setIsPreparingPlaylistExport(false);
+    }
+  }, [selectedPlaylistId]);
+
   const syncMusicLibraryPlaylistAutomatically = useCallback(
     async ({
       playlistId,
@@ -2181,6 +2253,7 @@ export default function Home() {
     clearBackupWorkflowState();
     setRequestError(null);
     setMusicLibraryPlaylistMessage(null);
+    setPlaylistExportMessage(null);
     setMusicLibraryPlaylistSkipped([]);
     setResolvedSource(null);
     setTracks([]);
@@ -2196,6 +2269,7 @@ export default function Home() {
       if (playlistId !== selectedPlaylistId) {
         setLibraryOrganizeMessage(null);
         setMusicLibraryPlaylistMessage(null);
+        setPlaylistExportMessage(null);
         setMusicLibraryPlaylistSkipped([]);
         clearBackupWorkflowState();
         setRequestError(null);
@@ -2467,6 +2541,7 @@ export default function Home() {
       setUnavailableLibraryMatches([]);
       setLibraryMatches([]);
       setMusicLibraryPlaylistMessage(null);
+      setPlaylistExportMessage(null);
       setMusicLibraryPlaylistSkipped([]);
       clearBackupWorkflowState();
       return;
@@ -2751,6 +2826,13 @@ export default function Home() {
   }, [downloadTrackOptions, downloadTrackPosition]);
   const canOrganizeLibrary =
     musicLibraryReady && tracks.length > 0 && hasUsableLibraryIndex;
+  const canExportPlaylistFiles =
+    sourceKind === "playlist" &&
+    Boolean(selectedPlaylistId) &&
+    musicLibraryReady &&
+    !isLoadingTracks &&
+    !isPreparingPlaylistExport &&
+    indexedTrackCount > 0;
   const organizingTrackPositionSet = new Set(organizingTrackPositions);
   const organizeIgnoreTrackPositionSet = new Set(organizeIgnoreTrackPositions);
   const isAnyOrganizationRunning =
@@ -3690,6 +3772,13 @@ export default function Home() {
         </div>
       ) : null}
 
+      {playlistExportMessage ? (
+        <div className="alert success">
+          <FolderDown size={18} />
+          <span>{playlistExportMessage}</span>
+        </div>
+      ) : null}
+
       {musicLibraryPlaylistSkipped.length ? (
         <div className="alert skipped-review">
           <ShieldCheck size={18} />
@@ -4131,6 +4220,30 @@ export default function Home() {
                       }`.trim()
                     : "Organize"}
                 </button>
+                {sourceKind === "playlist" ? (
+                  <button
+                    className={`command secondary ${
+                      canExportPlaylistFiles ? "" : "disabled"
+                    }`}
+                    disabled={!canExportPlaylistFiles}
+                    onClick={() => void exportPlaylistFiles()}
+                    title={
+                      canExportPlaylistFiles
+                        ? "Download this playlist's audio files as a zip, e.g. for a flash drive or CD"
+                        : musicLibraryReady
+                          ? "None of this playlist's tracks are in the music library yet"
+                          : "Set up the music library before exporting files"
+                    }
+                    type="button"
+                  >
+                    {isPreparingPlaylistExport ? (
+                      <Loader2 className="spin" size={18} />
+                    ) : (
+                      <FolderDown size={18} />
+                    )}
+                    Export zip
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -5877,6 +5990,19 @@ function redirectToLogin() {
   }
 
   window.location.href = params.size ? `/login?${params}` : "/login";
+}
+
+function formatByteSize(bytes: number) {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unit = 0;
+
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+
+  return `${value.toFixed(unit === 0 || value >= 100 ? 0 : 1)} ${units[unit]}`;
 }
 
 async function fetchJson<T>(url: string) {
