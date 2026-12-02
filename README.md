@@ -15,9 +15,14 @@ playlists and the music in them are still on your own drive.
 It can also **sort your Spotify playlists for you**, something Spotify's own
 apps can't do permanently. See [Sort playlists on Spotify](#sort-playlists-on-spotify).
 
-Current stable release: `1.13.0` —
+Current stable release: `1.14.0` —
 [download / release notes](https://github.com/Network-28/TrackKeep/releases/latest)
 
+> **New in 1.14.0: export a playlist as a zip.** Click **Export zip** next to
+> Organize to download a playlist's audio files in playlist order, ready for a
+> flash drive or CD, with a progress bar while it downloads. Nothing is left
+> on the server. [How export works](#export-a-playlist-as-a-zip)
+>
 > **New in 1.13.0: sort your playlists.** Open a playlist you own and click
 > **Sort** above the track list to reorder it on Spotify by date added, title,
 > artist, album, release date or duration, or to shuffle or reverse it. Every
@@ -269,7 +274,7 @@ the right image.)
 | --- | --- |
 | `ghcr.io/network-28/spotifybu:latest` | Normal installs. Built from `main`. |
 | `ghcr.io/network-28/spotifybu:dev` | Testing upcoming changes. Built from `dev`, may be unstable. |
-| `ghcr.io/network-28/spotifybu:1.13.0` | Pinning an exact release. |
+| `ghcr.io/network-28/spotifybu:1.14.0` | Pinning an exact release. |
 | `ghcr.io/network-28/spotifybu:1.13` | Getting patch releases of 1.13 only. |
 
 #### Option 1 — Docker Compose (recommended)
