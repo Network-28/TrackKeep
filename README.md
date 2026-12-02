@@ -12,8 +12,18 @@ music server that works like a private Spotify.
 If Spotify removes a song, loses a licence, or you cancel your subscription, your
 playlists and the music in them are still on your own drive.
 
+It can also **sort your Spotify playlists for you**, something Spotify's own
+apps can't do permanently. See [Sort playlists on Spotify](#sort-playlists-on-spotify).
+
 Current stable release: `1.13.0` —
 [download / release notes](https://github.com/Network-28/TrackKeep/releases/latest)
+
+> **New in 1.13.0: sort your playlists.** Open a playlist you own and click
+> **Sort** above the track list to reorder it on Spotify by date added, title,
+> artist, album, release date or duration, or to shuffle or reverse it. Every
+> track keeps its date added, a backup is saved first, and you can undo.
+> **Upgrading? Disconnect and reconnect Spotify once** so TrackKeep gets
+> permission to edit playlists. [How sorting works](#sort-playlists-on-spotify)
 
 > **New here? Read this first.** TrackKeep is not a standalone music player. It
 > is a helper that sits next to Navidrome and fills its music folder. You need
@@ -34,6 +44,8 @@ Current stable release: `1.13.0` —
   - [Step 2 — Create a Spotify Developer app](#step-2--create-a-spotify-developer-app)
   - [Step 3 — Install TrackKeep](#step-3--install-trackkeep)
   - [Step 4 — First run](#step-4--first-run)
+- [Sort playlists on Spotify](#sort-playlists-on-spotify)
+- [Export a playlist as a zip](#export-a-playlist-as-a-zip)
 - [Troubleshooting](#troubleshooting)
 - [What TrackKeep does (and doesn't)](#what-trackkeep-does-and-doesnt)
 - [Features](#features)
@@ -238,6 +250,11 @@ TrackKeep reads your playlists through Spotify's official API, which needs a
    apps are in Development Mode, which only allows accounts on this list (up to
    five).
 
+When you connect, Spotify asks you to let TrackKeep read your profile,
+playlists and Liked Songs, and to edit your playlists. Edit access is used
+only when you click **Sort** on a playlist. TrackKeep never changes a Spotify
+playlist on its own.
+
 Don't worry about getting the redirect URI perfect now — after TrackKeep starts,
 its **Connect Spotify** screen shows the exact URI it expects, and you can paste
 that into the dashboard.
@@ -253,6 +270,7 @@ the right image.)
 | `ghcr.io/network-28/spotifybu:latest` | Normal installs. Built from `main`. |
 | `ghcr.io/network-28/spotifybu:dev` | Testing upcoming changes. Built from `dev`, may be unstable. |
 | `ghcr.io/network-28/spotifybu:1.13.0` | Pinning an exact release. |
+| `ghcr.io/network-28/spotifybu:1.13` | Getting patch releases of 1.13 only. |
 
 #### Option 1 — Docker Compose (recommended)
 
@@ -343,7 +361,7 @@ stable install.
 #### Option 2 — Unraid
 
 Add the container using the template in
-[Network-28/unraid-templates](https://github.com/Network-28/unraid-templates/blob/main/templates/spotifybu.xml).
+[thedinz/unraid-templates](https://github.com/thedinz/unraid-templates/blob/main/templates/spotifybu.xml).
 Fill in the same values as above, and point the music path at the same share
 Navidrome uses. Set `PUID=99` and `PGID=100` (or whatever your Navidrome
 container uses). Because you will browse to the server from another computer,
@@ -362,20 +380,95 @@ Unraid installs are **Setup B** and need an `https://` address — see
    URI** TrackKeep expects. If Spotify reports a redirect error, copy that URI
    into your Spotify app's settings and try again.
 4. Approve access on Spotify's page. You are sent back to TrackKeep and your
-   playlists appear in the left rail.
+   playlists appear in the left rail, with **Liked Songs** at the top.
 5. Pick a playlist, then click **Run Index** so TrackKeep scans your music
    folder. Songs you already have are marked backed up; the rest show as
-   missing.
-6. *(Recommended)* Run **Organize** to rename and move matched files into the
+   missing. (Run Index is also under **Details** on the Backup Sources status
+   line above the playlist.)
+6. *(Recommended)* Click **Organize** to rename and move matched files into the
    clean `Artist/Artist - Album (Year)/…` layout. This also uncovers songs
    hiding under messy file names so they are not downloaded twice.
-7. Back up missing songs — one at a time (you review the source match before
-   downloading) or the whole playlist as a background job with a preview first.
-8. Use the right sidebar to quick-scan Navidrome, then choose **Sync library**
-   to create the same playlist in Navidrome. Turn on **Auto Sync** if you want
-   future backups added to it automatically.
+7. Open **Missing backup actions** to back up missing songs, one at a time
+   (you review the source match before downloading) or the whole playlist as
+   a background job with a preview first. **Find Source** on a track row does
+   the same for a single song.
+8. Click **Scan** on the Backup Sources line to quick-scan Navidrome, then
+   click **Sync library** to create the same playlist in Navidrome. The menu
+   next to it picks the target (Navidrome or Plex), the mode, and **Auto sync**
+   if you want future backups added automatically.
+9. *(Optional)* Click **Sort** above the track list to reorder the playlist on
+   Spotify. See [Sort playlists on Spotify](#sort-playlists-on-spotify).
 
-The in-app **Help** page repeats this workflow and explains each button.
+Backups, Settings and Help are the icons in the header, and Disconnect Spotify
+and Sign out are in the account menu. The in-app **Help** page repeats this
+workflow and explains each button.
+
+## Sort playlists on Spotify
+
+Spotify's apps only change how a playlist is *displayed* to you. TrackKeep
+changes the actual order on Spotify, so the playlist plays in that order
+everywhere: on your phone, in the car, and for anyone you share it with.
+
+1. Open a playlist you own or collaborate on.
+2. Click **Sort** above the track list.
+3. Choose an order and a direction. A preview shows the first tracks in the
+   new order.
+4. Click **Apply to Spotify**. Progress is shown while the sort runs; large
+   playlists take a little while.
+
+| Sort by | Notes |
+| --- | --- |
+| Date added | Oldest or newest first. |
+| Title | A–Z or Z–A. |
+| Artist | Keeps each artist's albums together, with each album in track order. |
+| Album | Groups tracks by album. |
+| Release date | Oldest or newest first. |
+| Duration | Shortest or longest first. |
+| Shuffle | A random order that sticks. Reroll until you like the preview; what you see is what is applied. |
+| Reverse | Flips the current order. |
+
+What you can count on:
+
+- **Date added is kept.** Tracks are moved in place rather than removed and
+  re-added, and only tracks that are out of place are moved.
+- **A backup is saved first.** Every sort saves a snapshot of the old order
+  to **Backups**, and **Undo sort** puts the previous order back.
+- **Nothing happens on its own.** TrackKeep only changes a Spotify playlist
+  when you click Sort or Undo.
+
+Limits:
+
+- **Reconnect Spotify once after upgrading to 1.13.0.** Sorting needs
+  permission to edit playlists, which older versions didn't ask for. Until you
+  disconnect and reconnect Spotify (account menu → Disconnect Spotify, then
+  Connect Spotify), the panel shows a **Reconnect Spotify** link instead of
+  sorting.
+- Spotify only lets apps reorder playlists you **own or collaborate on**. The
+  Sort button is greyed out for followed playlists and for **Liked Songs**.
+- Sorting by **popularity** isn't offered, because Spotify doesn't give apps
+  like TrackKeep popularity figures for playlist tracks.
+
+## Export a playlist as a zip
+
+**Export zip** in a playlist's header downloads that playlist's audio files from
+your music library as one zip, ready to copy to a flash drive or burn to a CD.
+
+- Files are numbered in playlist order (`01 - Artist - Title.mp3`) and placed in a
+  folder named after the playlist, with an `.m3u8` playlist file alongside them.
+- Tracks that aren't in the library are left out and listed in
+  `Missing tracks.txt` inside the zip, so you can see what to back up first.
+- The zip is built while it downloads. Nothing is written to the server, so
+  there's no archive to clean up afterwards, even if the download is cancelled.
+  Your library files are only read, never moved or deleted.
+- A progress bar on the page shows how many tracks and how much data have been
+  sent, which track is being added, and whether the export finished, was
+  cancelled or failed. Your browser's own download list shows progress too.
+- Files are stored uncompressed (audio is already compressed), so the download
+  size is shown up front and the browser can show real progress. Archives over
+  4 GB use ZIP64, which Windows, macOS and Linux all open.
+
+The button needs the music library to be set up and at least one of the
+playlist's tracks to be in the library index.
 
 ## Troubleshooting
 
@@ -389,6 +482,8 @@ The in-app **Help** page repeats this workflow and explains each button.
 | **Run Index** fails or finds zero songs | The music mount is wrong. The left side of `/path:/music` must be the host folder that holds your audio files, and it must be the same folder Navidrome uses. |
 | Organize reports files that **could not be moved** | Permission mismatch. Set `PUID`/`PGID` to the owner of your music files (same as Navidrome). See [Unraid Shared Library Permissions](#unraid-shared-library-permissions). |
 | New songs don't appear in Navidrome | Set `NAVIDROME_USERNAME` and `NAVIDROME_PASSWORD` so TrackKeep can trigger scans, and check `NAVIDROME_URL` is reachable *from the container* (`http://navidrome:4533` in the combined Compose file, `http://host.docker.internal:4533` for Navidrome on the same host). |
+| The **Sort** button is greyed out | Spotify only allows reordering playlists you own or collaborate on, and never Liked Songs. Wait for the playlist to finish loading, too. |
+| Sorting shows **Reconnect Spotify** | Your Spotify connection is from before 1.13.0 and lacks playlist edit permission. Click the link, or Disconnect Spotify in the account menu and connect again. |
 | Playlist sync skips tracks | Only songs that are backed up *and* already scanned by Navidrome can be added. Quick-scan Navidrome, wait for it to finish, then sync again. |
 | Can't log in to TrackKeep over HTTP after enabling HTTPS settings | `TRACKKEEP_SECURE_COOKIES=true` only works over `https://`. Keep it `false` for plain-HTTP access. |
 
@@ -411,6 +506,10 @@ controls. Provider downloads show authorization and bulk-risk warnings,
 preserve provenance, and are only written into the configured music folder.
 Only download music you are authorized to keep.
 
+TrackKeep reads from Spotify and does not change your Spotify account, with
+one exception you control: when you click **Sort** (or **Undo sort**), it
+reorders that playlist on Spotify.
+
 The Docker image name and `.spotifybu` data paths keep their original
 identifiers so upgrades keep using the same image and persisted data. New
 configuration uses `TRACKKEEP_*` environment variables; matching `SPOTIFYBU_*`
@@ -418,26 +517,32 @@ names remain supported as legacy fallbacks.
 
 ## Features
 
+- **Playlist sorting on Spotify** by date added, title, artist, album, release date or duration (either direction), plus shuffle and reverse, with a preview first. Tracks are moved in place so they keep their date added, a backup of the previous order is saved first, and the last sort can be undone. See [Sort playlists on Spotify](#sort-playlists-on-spotify)
 - Spotify OAuth using Authorization Code with PKCE
 - Local TrackKeep login with default `admin/admin` credentials
 - Settings page for switching between internal login and external reverse-proxy auth
 - Settings page for changing the TrackKeep app username and password
 - Settings page with the canonical TrackKeep organize scheme
 - Playlist listing with private and collaborative playlist scopes
-- Liked Songs listed as a playlist (read from the Spotify library with the `user-library-read` scope)
+- **Playlist zip export**: download a playlist's local audio files as one zip, in playlist order with an `.m3u8` and a list of missing tracks, for a flash drive or CD. Built while it downloads, so nothing is left on the server. See [Export a playlist as a zip](#export-a-playlist-as-a-zip)
+- Liked Songs listed first as a playlist, so it can be checked, backed up, downloaded and synced to Navidrome or Plex like any other playlist
 - Playlist rail badges for fully backed-up playlists and changed playlists with unbacked-up track counts
 - API-key-protected Homepage custom API widget statistics
 - SQLite-backed playlist metadata backup snapshots saved under the TrackKeep config directory
 - Song, album, and pasted track-list metadata lookup from Spotify URLs, URIs, or IDs
 - Playlist track preview
+- In-app Help page explaining each scan, sync mode and common fixes
 - Optional Navidrome or Plex playlist creation from matched Spotify playlist tracks
 - Navidrome folder status checks
-- Right-sidebar quick and full Navidrome server scans with progress status
+- Quick and full Navidrome server scans with progress status from the Backup Sources status line
+- Optional daily scheduled TrackKeep library index plus Navidrome rescan (Settings → Navidrome Auto Scan), for folders that other tools also change
+- Unavailable Spotify rows (removed, relicensed or region-blocked releases) kept visible but left out of backup, download, organize and sync totals
 - Navidrome music folder indexing for local backup coverage checks
 - Navidrome folder planning using clean artist, album, and track paths
 - Backup coverage counts for backed-up and missing Spotify tracks
 - Track backup table with one-click provider search for missing tracks
-- Matched-file organization into clean Navidrome album folders
+- Matched-file organization into clean Navidrome album folders, with a per-file option to keep a file where it is (and undo that later)
+- Deletion of TrackKeep-tagged files that came from one source, so they can be redownloaded
 - Replace, append, or full-sync matching Navidrome or Plex playlists from backed-up Spotify playlist tracks
 - Skipped-track review after playlist sync
 - Stable album-folder logging for staged download jobs
@@ -448,8 +553,7 @@ names remain supported as legacy fallbacks.
 - Dry-run bulk candidate previews with live progress before provider downloads
 - Resumable background bulk playlist jobs with cancellation, retry, per-track waits, chunk pauses, progress reporting, and partial-failure reporting
 - Bulk job history with status and playlist filters, per-job retry and delete, and manual cleanup of finished jobs
-- Playlist sorting on Spotify by date added, title, artist, album, release date or duration (either direction), plus shuffle and reverse. Tracks are moved in place so they keep their date added, a backup of the previous order is saved first, and the last sort can be undone. Sorting needs Spotify's playlist edit permission, so sessions connected before this feature must reconnect Spotify once
-- Playlist backup history: a snapshot each time a playlist's name or track list changes, with what was added or removed, JSON export, and restore of any snapshot to a Navidrome or Plex playlist
+- Playlist backup history (Backups page): a snapshot each time a playlist's name or track list changes, with what was added or removed, JSON export, and restore of any snapshot to a Navidrome or Plex playlist
 - Ogg Opus output up to 192 kbps by default, configurable to 160/192/256 kbps caps, with optional MP3 192/256/320 kbps fallback and MP3 kept as a legacy compatibility option
 - Navidrome volume staging with idle cleanup for abandoned failed download/convert temp files
 - Docker image with Node.js, `ffmpeg`, prerelease/nightly-channel `yt-dlp[default]`, Python 3, Mutagen (for preserving Opus artwork during organization), and `pip`
@@ -484,6 +588,9 @@ Set these values before starting the app:
 | `TRACKKEEP_CHOWN_MUSIC` | No | Advanced opt-in repair switch. Set `true` only if you intentionally want container startup to recursively chown the mounted music library to `PUID:PGID`. Defaults to `false`. |
 | `TRACKKEEP_SECURE_COOKIES` | No | Set `true` for HTTPS reverse-proxy installs. Defaults to `false` in the Docker example for Unraid-style HTTP installs. |
 | `TRACKKEEP_AUTH_MODE` | No | Set `external` when Authentik or another trusted reverse proxy protects TrackKeep. Defaults to `internal`, which keeps the built-in login page enabled. |
+| `TRACKKEEP_PROVIDER_SEARCH_TIMEOUT_MS` | No | Advanced. Time limit for one YouTube search through `yt-dlp`, in milliseconds. Defaults to `20000`. |
+| `TRACKKEEP_PROVIDER_DOWNLOAD_TIMEOUT_MS` | No | Advanced. Time limit for one provider download, in milliseconds. Defaults to `600000` (10 minutes). |
+| `TRACKKEEP_YTDLP_JS_RUNTIME` | No | Advanced. JavaScript runtime passed to `yt-dlp --js-runtimes`. Defaults to `node`; set `none` to pass nothing. |
 | `NAVIDROME_MUSIC_PATH` | Yes | Host path to the Navidrome music folder. |
 | `MUSIC_LIBRARY_HOST_PATH` | No | Generic equivalent accepted by the checked-in Compose file. |
 | `SPOTIFY_CLIENT_ID` | Yes | Spotify app Client ID. TrackKeep uses Authorization Code with PKCE, so it does not use or ask for the Spotify Client Secret. |
@@ -618,7 +725,7 @@ fourth mapping later.
 #### Unraid Shared Library Permissions
 
 The Unraid template lives in
-[Network-28/unraid-templates](https://github.com/Network-28/unraid-templates/blob/main/templates/spotifybu.xml).
+[thedinz/unraid-templates](https://github.com/thedinz/unraid-templates/blob/main/templates/spotifybu.xml).
 When TrackKeep shares a mounted music library with NaviClean and Navidrome, set
 TrackKeep's `PUID` and `PGID` to the same values used by those containers. Many
 Unraid installs use `PUID=99` and `PGID=100`, but the right values are the ones
@@ -697,6 +804,13 @@ Development Mode apps also receive Spotify's reduced 2026 endpoint and response
 set. TrackKeep uses the replacement playlist item endpoints, fetches removed
 batch metadata endpoints one item at a time, paginates search in groups of 10,
 and honors Spotify's `Retry-After` response when a request is rate limited.
+
+TrackKeep asks for these Spotify scopes: `user-read-email`,
+`user-read-private`, `playlist-read-private`, `playlist-read-collaborative`,
+`user-library-read` (Liked Songs), and `playlist-modify-public` plus
+`playlist-modify-private` (used only when you sort a playlist). Sessions
+connected before 1.13.0 lack the two modify scopes and must reconnect once
+before sorting.
 
 TrackKeep uses Authorization Code with PKCE, which exchanges the login code with
 `client_id` and `code_verifier` instead of `client_secret`, so the Spotify
@@ -810,12 +924,19 @@ SpotifyBU identity tags used by provider downloads. If tagging fails, TrackKeep
 leaves the file at its original path and reports the failure instead of moving an
 untagged file that NaviClean could process again.
 
+If a matched file should stay where it is, click its organize status in the
+track table and choose **Ignore current location**. Organize then leaves it
+alone until you undo that choice from the same row.
+
+Settings → **Navidrome Auto Scan** can run TrackKeep's library index and then a
+normal Navidrome scan once a day at a time and time zone you choose.
+
 Running Organize before backing up missing files is recommended, but not required. It gives TrackKeep a clean Navidrome-folder view first, can repair older organize runs, and reduces the chance of downloading a track that already exists under a messy path. If you skip it, new provider downloads still stage into the active organize layout.
 
 TrackKeep's Library Index scan reads the mounted music folder directly. It does
 not need a Navidrome username or password for that local index. If
-`NAVIDROME_USERNAME` and `NAVIDROME_PASSWORD` are set, the right sidebar also
-offers quick and full Navidrome server scans with progress status, using the
+`NAVIDROME_USERNAME` and `NAVIDROME_PASSWORD` are set, the Backup Sources status
+line (and its Details view) also offers quick and full Navidrome server scans with progress status, using the
 same Subsonic-compatible API NaviClean uses. TrackKeep can also request a
 server-side library scan after it indexes or stages files. Without those credentials,
 TrackKeep can still write files into `/music`, but Navidrome will pick them up
@@ -877,7 +998,8 @@ Navidrome uses the Subsonic API:
 
 For local non-Docker development:
 
-Install `ffmpeg`/`ffprobe` and Python 3 on your PATH. Opus organization and
+Use Node.js 22 (the version CI uses), and install `ffmpeg`/`ffprobe` and
+Python 3 on your PATH. Opus organization and
 metadata backfill also require `python3 -m pip install 'mutagen>=1.47,<2'`
 (use `python` on Windows). Docker includes these dependencies.
 
@@ -886,6 +1008,10 @@ npm install
 cp .env.example .env.local
 npm run dev
 ```
+
+`.env.example` uses `localhost` addresses; change `NEXT_PUBLIC_APP_URL` to
+`http://127.0.0.1:3000` as below, because Spotify rejects `localhost` redirect
+URIs. Run `npm run typecheck` and `npm test` before opening a pull request.
 
 Set at least:
 
@@ -959,8 +1085,16 @@ docker run --rm -p 3000:3000 \
 - `src/app/api/music-library/organize/route.ts` moves or renames matched local files into their planned Navidrome album paths in small batches.
 - `src/app/api/plex/settings/route.ts` reads and saves Plex playlist sync settings.
 - `src/app/api/spotify/playlists/[playlistId]/music-library/route.ts` replaces, appends, or full-syncs a matching Navidrome or Plex playlist from backed-up Spotify tracks.
+- `src/lib/playlist-sort.ts` computes sort orders and the smallest set of in-place moves; `src/lib/playlist-sort-jobs.ts` runs a sort as a background job, saves a pre-sort backup, and supports undo.
+- `src/app/api/spotify/playlists/[playlistId]/sort/route.ts` starts a sort or undo job, and `src/app/api/spotify/playlist-sort-jobs/[jobId]/route.ts` reports its progress.
+- `src/lib/playlist-catalog.ts` saves the Spotify playlist list used for rail badges and the Homepage widget.
+- `src/lib/music-library-auto-scan.ts` and `src/app/api/music-library/auto-scan/route.ts` own the daily index and Navidrome rescan schedule.
+- `src/app/api/music-library/organize-ignore/route.ts` keeps or releases a file from Organize; `src/app/api/music-library/identity-tags/route.ts` runs the identity-tag maintenance job.
+- `src/app/api/music-library/navidrome-scan/route.ts` starts and reports quick and full Navidrome scans.
+- `src/app/backups/page.tsx`, `src/app/settings/page.tsx` and `src/app/help/page.tsx` are the Backups, Settings and Help pages; `src/app/playlist-sort-panel.tsx` is the Sort panel.
 - `src/lib/session.ts` and `src/lib/server-session.ts` own PKCE cookie and Spotify token-session handling.
 - `.github/workflows/docker-image.yml` publishes GHCR images for `dev`, `main`, and `v*` tags. The `dev` branch publishes `dev`; `main` and version tags publish stable tags such as `latest`. The workflow runs `npm run check:yt-dlp` so image builds record the current yt-dlp release channel before publishing.
+- `.github/workflows/release.yml` publishes the GitHub release when a `vX.Y.Z` tag is pushed, using the matching `docs/release-X.Y.Z.md` notes.
 - `.github/workflows/ci.yml` runs `npm run typecheck` and `npm test` (with ffmpeg and mutagen installed) on pull requests. The Docker workflow calls it first, so an image is only published after the checks pass.
 
 ### Source Providers

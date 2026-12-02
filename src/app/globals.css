@@ -3718,3 +3718,62 @@ button {
     animation: none;
   }
 }
+
+.playlist-export-progress {
+  box-sizing: border-box;
+  margin: 0 auto 16px;
+  width: 100%;
+  max-width: 1440px;
+  padding: 10px 12px;
+}
+
+.playlist-export-progress.failed {
+  background: rgba(255, 122, 92, 0.1);
+  border-color: rgba(255, 122, 92, 0.5);
+}
+
+.playlist-export-progress.failed .download-progress-meta,
+.playlist-export-progress.failed .download-progress-note {
+  color: #ffc4b5;
+}
+
+.playlist-export-progress .download-progress-note {
+  margin: 0;
+}
+
+.playlist-export-dismiss {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  opacity: 0.8;
+  padding: 0;
+}
+
+.playlist-export-dismiss:hover {
+  opacity: 1;
+}
+
+.playlist-export-progress-counts {
+  align-items: center;
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 8px;
+  text-transform: none;
+}
+
+.playlist-export-progress .download-progress-meta > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .playlist-export-progress .download-progress-meta {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

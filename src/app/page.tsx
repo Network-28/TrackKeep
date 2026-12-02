@@ -6,6 +6,7 @@ import {
   ChevronUp,
   CircleAlert,
   Download,
+  FolderDown,
   HardDrive,
   History,
   CircleHelp,
@@ -32,6 +33,15 @@ import {
   providerBulkMinimumMatchScore,
   SOURCE_PROVIDER_CATALOG
 } from "@/lib/providers/types";
+import {
+  createPlaylistExportId,
+  isPlaylistExportFinished,
+  playlistExportStartTimeoutMs,
+  PlaylistExportProgressCard,
+  type PlaylistExportProgressResponse,
+  type PlaylistExportState,
+  type PlaylistExportSummary
+} from "./playlist-export-progress";
 import { PlaylistSortPanel } from "./playlist-sort-panel";
 
 type UserProfile = {
@@ -348,6 +358,10 @@ type LibraryTrackBulkDeleteResponse = LibraryIndexResponse &
     }>;
     removedFromIndexCount: number;
   };
+
+type PlaylistExportResponse = {
+  export: PlaylistExportSummary;
+};
 
 type MusicLibraryPlaylistSyncResponse = {
   musicLibraryPlaylist: {
@@ -873,6 +887,10 @@ export default function Home() {
   >([]);
   const [musicLibraryPlaylistMessage, setMusicLibraryPlaylistMessage] =
     useState<string | null>(null);
+  const [isPreparingPlaylistExport, setIsPreparingPlaylistExport] =
+    useState(false);
+  const [playlistExport, setPlaylistExport] =
+    useState<PlaylistExportState | null>(null);
   const [musicLibraryPlaylistSkipped, setMusicLibraryPlaylistSkipped] = useState<
     MusicLibraryPlaylistSyncResponse["musicLibraryPlaylist"]["skipped"]
   >([]);
@@ -1716,6 +1734,115 @@ export default function Home() {
     selectedPlaylistId
   ]);
 
+  const exportPlaylistFiles = useCallback(async () => {
+    if (!selectedPlaylistId) {
+      return;
+    }
+
+    setIsPreparingPlaylistExport(true);
+    setRequestError(null);
+
+    const exportUrl = `/api/spotify/playlists/${encodeURIComponent(
+      selectedPlaylistId
+    )}/export`;
+
+    try {
+      const { export: summary } = await fetchJson<PlaylistExportResponse>(
+        `${exportUrl}?summary=1`
+      );
+
+      if (!summary.fileCount) {
+        throw new Error(
+          "None of this playlist's tracks are in the music library yet, so there is nothing to export."
+        );
+      }
+
+      const exportId = createPlaylistExportId();
+
+      setPlaylistExport({
+        ...summary,
+        id: exportId,
+        progress: null,
+        startedAt: Date.now()
+      });
+
+      // Let the browser's own download manager fetch the zip, so large
+      // playlists stream straight to disk instead of into page memory. The
+      // page follows along by polling the export's progress.
+      const link = document.createElement("a");
+
+      link.href = `${exportUrl}?exportId=${exportId}`;
+      link.download = summary.archiveName;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    } catch (error) {
+      setRequestError(errorMessage(error));
+    } finally {
+      setIsPreparingPlaylistExport(false);
+    }
+  }, [selectedPlaylistId]);
+
+  const playlistExportId = playlistExport?.id ?? null;
+  const playlistExportActive = Boolean(
+    playlistExport && !isPlaylistExportFinished(playlistExport)
+  );
+
+  useEffect(() => {
+    if (!playlistExportId || !playlistExportActive) {
+      return;
+    }
+
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
+    async function poll() {
+      try {
+        const response = await fetch(
+          `/api/playlist-exports/${playlistExportId}`,
+          { cache: "no-store" }
+        );
+
+        if (cancelled) {
+          return;
+        }
+
+        if (response.ok) {
+          const { progress } =
+            (await response.json()) as PlaylistExportProgressResponse;
+
+          setPlaylistExport((current) =>
+            current?.id === playlistExportId ? { ...current, progress } : current
+          );
+        } else if (response.status === 404) {
+          setPlaylistExport((current) =>
+            current?.id === playlistExportId &&
+            !current.progress &&
+            Date.now() - current.startedAt > playlistExportStartTimeoutMs
+              ? { ...current, notStarted: true }
+              : current
+          );
+        }
+      } catch {
+        // Keep polling; a dropped request shouldn't end the progress bar.
+      }
+
+      if (!cancelled) {
+        timer = setTimeout(() => void poll(), 1000);
+      }
+    }
+
+    timer = setTimeout(() => void poll(), 500);
+
+    return () => {
+      cancelled = true;
+
+      if (timer) {
+        clearTimeout(timer);
+      }
+    };
+  }, [playlistExportActive, playlistExportId]);
+
   const syncMusicLibraryPlaylistAutomatically = useCallback(
     async ({
       playlistId,
@@ -2181,7 +2308,7 @@ export default function Home() {
     clearBackupWorkflowState();
     setRequestError(null);
     setMusicLibraryPlaylistMessage(null);
-    setMusicLibraryPlaylistSkipped([]);
+        setMusicLibraryPlaylistSkipped([]);
     setResolvedSource(null);
     setTracks([]);
     setUnavailableTracks([]);
@@ -2196,7 +2323,7 @@ export default function Home() {
       if (playlistId !== selectedPlaylistId) {
         setLibraryOrganizeMessage(null);
         setMusicLibraryPlaylistMessage(null);
-        setMusicLibraryPlaylistSkipped([]);
+                setMusicLibraryPlaylistSkipped([]);
         clearBackupWorkflowState();
         setRequestError(null);
         setSelectedPlaylist(null);
@@ -2412,8 +2539,12 @@ export default function Home() {
     (playlist) => playlist.id === selectedPlaylistId
   )?.snapshotId;
 
+  // Spotify's API has no way to reorder Liked Songs ("liked" matches
+  // LIKED_SONGS_PLAYLIST_ID in lib/spotify, which is server-only).
+  const isLikedSongsSelected = selectedPlaylistId === "liked";
   const canSortSelectedPlaylist = Boolean(
     !isLoadingTracks &&
+      !isLikedSongsSelected &&
       selectedPlaylist &&
       selectedPlaylist.id === selectedPlaylistId &&
       (selectedPlaylist.collaborative ||
@@ -2463,7 +2594,7 @@ export default function Home() {
       setUnavailableLibraryMatches([]);
       setLibraryMatches([]);
       setMusicLibraryPlaylistMessage(null);
-      setMusicLibraryPlaylistSkipped([]);
+            setMusicLibraryPlaylistSkipped([]);
       clearBackupWorkflowState();
       return;
     }
@@ -2747,6 +2878,14 @@ export default function Home() {
   }, [downloadTrackOptions, downloadTrackPosition]);
   const canOrganizeLibrary =
     musicLibraryReady && tracks.length > 0 && hasUsableLibraryIndex;
+  const canExportPlaylistFiles =
+    sourceKind === "playlist" &&
+    Boolean(selectedPlaylistId) &&
+    musicLibraryReady &&
+    !isLoadingTracks &&
+    !isPreparingPlaylistExport &&
+    !playlistExportActive &&
+    indexedTrackCount > 0;
   const organizingTrackPositionSet = new Set(organizingTrackPositions);
   const organizeIgnoreTrackPositionSet = new Set(organizeIgnoreTrackPositions);
   const isAnyOrganizationRunning =
@@ -3686,6 +3825,13 @@ export default function Home() {
         </div>
       ) : null}
 
+      {playlistExport ? (
+        <PlaylistExportProgressCard
+          exportState={playlistExport}
+          onDismiss={() => setPlaylistExport(null)}
+        />
+      ) : null}
+
       {musicLibraryPlaylistSkipped.length ? (
         <div className="alert skipped-review">
           <ShieldCheck size={18} />
@@ -4127,6 +4273,30 @@ export default function Home() {
                       }`.trim()
                     : "Organize"}
                 </button>
+                {sourceKind === "playlist" ? (
+                  <button
+                    className={`command secondary ${
+                      canExportPlaylistFiles ? "" : "disabled"
+                    }`}
+                    disabled={!canExportPlaylistFiles}
+                    onClick={() => void exportPlaylistFiles()}
+                    title={
+                      canExportPlaylistFiles
+                        ? "Download this playlist's audio files as a zip, e.g. for a flash drive or CD"
+                        : musicLibraryReady
+                          ? "None of this playlist's tracks are in the music library yet"
+                          : "Set up the music library before exporting files"
+                    }
+                    type="button"
+                  >
+                    {isPreparingPlaylistExport ? (
+                      <Loader2 className="spin" size={18} />
+                    ) : (
+                      <FolderDown size={18} />
+                    )}
+                    Export zip
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -5112,7 +5282,9 @@ export default function Home() {
                   disabledReason={
                     isLoadingTracks
                       ? "Wait for the playlist to finish loading"
-                      : "Spotify only lets you reorder playlists you own or collaborate on"
+                      : isLikedSongsSelected
+                        ? "Spotify doesn't let apps reorder Liked Songs"
+                        : "Spotify only lets you reorder playlists you own or collaborate on"
                   }
                   key={selectedPlaylistId}
                   onSorted={handlePlaylistSorted}
